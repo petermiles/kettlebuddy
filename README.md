@@ -1,0 +1,56 @@
+# Kettlebuddy
+
+A macOS menu bar app that gets you off your chair and swinging a kettlebell during the workday, and teaches you how to do it if you've never touched one. The app itself is called **Kettlebell Coach**.
+
+Every hour on weekdays (9 to 5 by default) it takes over the screen with a short "exercise snack": 2 to 5 minutes of kettlebell strength work, upper-back and neck mobility, leg mobility, or technique practice. You can start it, snooze it, minimize it for a couple of minutes or skip it with a reason, but you can't ignore it. It waits while your microphone or camera is in use and shows up after the call.
+
+## Features
+
+- **Guided snacks:** set and rep counts readable from across the room, spoken cues, automatic countdowns, rest timers and a "how did that feel" rating at the end.
+- **Teaching:** each of the 55 moves has a 3D mannequin animation you can rotate and slow down, a short real-person video, step-by-step cues, common mistakes, safety notes and a muscle map. About half also have start and end photos.
+- **Morning check-in:** tap where it hurts on a front/back body map. The day's plan adapts: lighter weights, swapped moves, or mobility only.
+- **Progression:** a phased beginner program (fundamentals first, swings from week 3). "Too easy" adds reps, and at the top of the rep range the weight goes up one step.
+- **Adjustable kettlebell support:** built around the Yes4All 7.8-40 lb adjustable bell. Every snack shows which plates to keep on for the weight it asks for. Edit `Sources/KettlebellCoach/Model/Kettlebell.swift` for another bell.
+- **Dashboard:** today's plan, streaks and charts, history of every session, settings (hours, days, voice, which moves to include), the exercise library and on-demand workouts.
+
+## Requirements
+
+- macOS 14 or later
+- Swift 6 toolchain (Xcode or just the Command Line Tools: `xcode-select --install`)
+
+## Install
+
+```sh
+git clone https://github.com/petermiles/kettlebuddy.git
+cd kettlebuddy
+make install
+```
+
+This builds a release app into `~/Applications/KettlebellCoach.app` and adds a LaunchAgent so it starts at login. Look for the kettlebell in the menu bar.
+
+`make uninstall` removes the app and the LaunchAgent. Your log stays in `~/Library/Application Support/KettlebellCoach/`.
+
+## Tips
+
+- **Voice:** the app uses the best English voice installed. For a natural one, download a Premium or Enhanced voice (System Settings > Accessibility > Spoken Content > System voice > Manage Voices), or pick "System voice" in the app's settings to use a Siri voice.
+- **Videos:** replace any demo video by adding `~/Library/Application Support/KettlebellCoach/videos.json`, e.g. `{"kb_deadlift": "YouTubeID"}`.
+- **Try a snack now:** `make snack S=SA` (SA/SB/SC strength, K1/K2 skill, M1-M3 mobility; add `ARGS=--swings` for the swing versions). Nothing is logged.
+
+## Development
+
+```sh
+swift build
+.build/debug/KettlebellCoach --snack SA --windowed --mute    # a snack in a normal window
+.build/debug/KettlebellCoach --dashboard --tab 0             # the dashboard without the scheduler
+.build/debug/KettlebellCoach --render kb_deadlift,windmill /tmp/poses   # pose contact sheets, then quits
+```
+
+The 3D figure is built from SceneKit primitives in `UI/Mannequin.swift`. Moves are keyframed in `Model/Exercises.swift` and `Model/Moves+*.swift`: hands, feet and pelvis are placed as points in space and inverse kinematics bends the arms and legs to reach them. `--render` writes a contact sheet per move (each keyframe and halfway between keyframes, from three angles) and reports any target a limb can't reach.
+
+## Disclaimer
+
+This is not medical advice. Kettlebell training can injure you if done carelessly. Start light, learn the hinge before the swing, and stop and see a professional if something hurts sharply, goes numb or tingles.
+
+## License
+
+MIT, see [LICENSE](LICENSE). Third-party material is listed in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).

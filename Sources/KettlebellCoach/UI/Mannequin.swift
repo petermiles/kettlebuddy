@@ -414,13 +414,13 @@ final class MannequinController: NSObject, SCNSceneRendererDelegate {
         fill.light?.intensity = 450
         scene.rootNode.addChildNode(fill)
 
-        // Three-quarter side view, framed so a standing figure (about 1.85 m) fills roughly 80% of the view height.
+        // Three-quarter side view, framed so a standing figure with a bell locked out overhead (about 2.2 m) fits.
         let camera = SCNNode()
         camera.camera = SCNCamera()
         camera.camera?.projectionDirection = .vertical
-        camera.camera?.fieldOfView = 38
-        camera.position = SCNVector3(2.5, 1.3, 1.95)
-        camera.look(at: SCNVector3(0, 0.93, 0))
+        camera.camera?.fieldOfView = 42
+        camera.position = SCNVector3(2.7, 1.4, 2.15)
+        camera.look(at: SCNVector3(0, 1.0, 0))
         camera.name = "camera"
         scene.rootNode.addChildNode(camera)
     }
@@ -483,14 +483,14 @@ enum PoseSheet {
         let renderer = SCNRenderer(device: MTLCreateSystemDefaultDevice(), options: nil)
         renderer.scene = controller.scene
         let views = [
-            (SCNVector3(2.5, 1.5, 2.6), SCNVector3(0, 0.7, 0)),
-            (SCNVector3(3.7, 0.9, 0), SCNVector3(0, 0.7, 0)),
-            (SCNVector3(0, 1.2, 3.7), SCNVector3(0, 0.75, 0)),
+            (SCNVector3(2.7, 1.6, 2.8), SCNVector3(0, 0.95, 0)),
+            (SCNVector3(4.0, 1.0, 0), SCNVector3(0, 0.95, 0)),
+            (SCNVector3(0, 1.3, 4.0), SCNVector3(0, 0.95, 0)),
         ]
         let cameras = views.map { position, target -> SCNNode in
             let node = SCNNode()
             node.camera = SCNCamera()
-            node.camera?.fieldOfView = 40
+            node.camera?.fieldOfView = 44
             node.position = position
             node.look(at: target)
             controller.scene.rootNode.addChildNode(node)

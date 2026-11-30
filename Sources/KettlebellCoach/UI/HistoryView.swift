@@ -1,8 +1,10 @@
 import SwiftUI
 
-/// Every logged snack and workout, newest day first, with what it contained.
+/// Every logged snack and workout, newest day first, with what it contained. Any scheduled snack can be
+/// done (again) from here: today's in its own slot, an earlier day's as an extra session today.
 struct HistoryTab: View {
     let store: Store
+    let startSlot: (Slot) -> Void
     @State private var filter = Filter.all
 
     enum Filter: String, CaseIterable { case all = "All", done = "Done", skipped = "Not done" }
@@ -16,6 +18,10 @@ struct HistoryTab: View {
             }
         }
         let days = Dictionary(grouping: shown, by: \.day).sorted { $0.key > $1.key }
+        // That day's planned snacks, to redo them and to list what older records didn't save.
+        let plans = Dictionary(uniqueKeysWithValues: days.map { day, _ in
+            (day, Self.date(day).map { store.plan(for: $0).slots } ?? [])
+        })
 
         ScrollView {
             VStack(alignment: .leading, spacing: 18) {
@@ -42,7 +48,10 @@ struct HistoryTab: View {
                                 Text(c.summary).font(.caption).foregroundStyle(.secondary).lineLimit(1)
                             }
                         }
-                        ForEach(records.sorted { $0.at < $1.at }) { HistoryRow(record: $0) }
+                        ForEach(records.sorted { $0.at < $1.at }) { record in
+                            let planned = record.slot < Store.extraSlotBase ? plans[day]?.first { $0.index == record.slot } : nil
+                            HistoryRow(record: record, planned: planned, redo: planned.map { slot in { redo(slot, day: day) } })
+                        }
                     }
                 }
             }
@@ -50,10 +59,22 @@ struct HistoryTab: View {
         }
     }
 
-    static func dayTitle(_ key: String) -> String {
+    private func redo(_ slot: Slot, day: String) {
+        if day == Store.dayKey(Date()) {
+            startSlot(slot)
+        } else {
+            startSlot(Slot(index: -1, hour: Calendar.current.component(.hour, from: Date()), snack: slot.snack))
+        }
+    }
+
+    static func date(_ key: String) -> Date? {
         let f = DateFormatter()
         f.dateFormat = "yyyy-MM-dd"
-        guard let d = f.date(from: key) else { return key }
+        return f.date(from: key)
+    }
+
+    static func dayTitle(_ key: String) -> String {
+        guard let d = date(key) else { return key }
         if Calendar.current.isDateInToday(d) { return "Today" }
         if Calendar.current.isDateInYesterday(d) { return "Yesterday" }
         return d.formatted(.dateTime.weekday(.wide).month().day())
@@ -63,6 +84,9 @@ struct HistoryTab: View {
 /// One logged snack: time, title, status, and (expanded) its exercises, rating or skip reason.
 struct HistoryRow: View {
     let record: SnackRecord
+    /// The snack as planned for that slot (nil for extra sessions).
+    var planned: Slot?
+    var redo: (() -> Void)?
     @State private var open = false
 
     var body: some View {
@@ -84,15 +108,21 @@ struct HistoryRow: View {
                     case .skipped: Label("Skipped", systemImage: "forward.circle.fill").foregroundStyle(.orange)
                     case .missed: Label("Missed", systemImage: "minus.circle").foregroundStyle(.secondary)
                     }
+                    if let redo {
+                        Button(record.status == .done ? "Redo" : "Do it now", action: redo)
+                            .buttonStyle(.borderedProminent)
+                            .tint(record.status == .done ? .gray : .accentColor)
+                            .controlSize(.small)
+                    }
                     Button { open.toggle() } label: { Image(systemName: open ? "chevron.up" : "chevron.down") }
                         .buttonStyle(.borderless)
                         .accessibilityLabel(open ? "Hide details" : "Show details")
                 }
                 if open {
-                    if let items = record.items, !items.isEmpty {
+                    if let items = record.items ?? planned?.snack.itemLines, !items.isEmpty {
                         ForEach(items, id: \.self) { Text($0).padding(.leading, 92) }
                     } else {
-                        Text("No exercise details (logged before details were recorded).").foregroundStyle(.secondary).padding(.leading, 92)
+                        Text("No exercise details saved for this session.").foregroundStyle(.secondary).padding(.leading, 92)
                     }
                     if let r = record.rating { Text("Felt: \(r.label)").foregroundStyle(.secondary).padding(.leading, 92) }
                     if let reason = record.reason { Text("Reason: \(reason)").foregroundStyle(.secondary).padding(.leading, 92) }

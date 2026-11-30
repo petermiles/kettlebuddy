@@ -41,7 +41,7 @@ struct DashboardView: View {
                 .tabItem { Text(Tab.today.rawValue) }.tag(Tab.today)
             ProgressTab(store: store)
                 .tabItem { Text(Tab.progress.rawValue) }.tag(Tab.progress)
-            HistoryTab(store: store)
+            HistoryTab(store: store, startSlot: startSlot)
                 .tabItem { Text(Tab.history.rawValue) }.tag(Tab.history)
             SettingsTab(store: store)
                 .tabItem { Text(Tab.settings.rawValue) }.tag(Tab.settings)
