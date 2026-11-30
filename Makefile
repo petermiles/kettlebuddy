@@ -12,7 +12,8 @@ build:
 
 app: build
 	rm -rf $(BUNDLE)
-	mkdir -p $(BUNDLE)/Contents/MacOS
+	mkdir -p $(BUNDLE)/Contents/MacOS $(BUNDLE)/Contents/Resources
+	cp support/AppIcon.icns $(BUNDLE)/Contents/Resources/AppIcon.icns
 	cp .build/release/$(APP) $(BUNDLE)/Contents/MacOS/$(APP)
 	cp support/Info.plist $(BUNDLE)/Contents/Info.plist
 	codesign --force --sign - $(BUNDLE)

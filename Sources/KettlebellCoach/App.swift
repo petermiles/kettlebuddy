@@ -8,7 +8,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var debugWindow: NSWindow?
 
     func applicationDidFinishLaunching(_ notification: Notification) {
-        NSApp.setActivationPolicy(.accessory)
+        NSApp.setActivationPolicy(.regular) // in the Dock and ⌘-Tab; clicking the Dock icon opens the dashboard
         scheduler.present = { [weak self] slot in self?.present(slot) }
         overlay.onMinimizedChange = { [weak self] minimized in self?.scheduler.minimized = minimized }
         if CommandLine.arguments.contains("--dashboard") {

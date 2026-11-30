@@ -134,7 +134,9 @@ struct LibraryView: View {
                 Section("No weight") { rows(.bodyweight) }
                 Section("Mobility") { rows(.mobility) }
             }
-            .navigationSplitViewColumnWidth(240)
+            .listStyle(.sidebar)
+            .padding(.horizontal, 6)
+            .navigationSplitViewColumnWidth(260)
         } detail: {
             if let id = selection {
                 let exercise = Library.exercise(id)
