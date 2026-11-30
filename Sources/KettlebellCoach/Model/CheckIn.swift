@@ -12,7 +12,7 @@ enum PainArea: String, Codable, CaseIterable, Identifiable {
         case .shoulders: "Shoulders"
         case .wrists: "Wrists / hands"
         case .lowerBack: "Lower back"
-        case .hips: "Hips"
+        case .hips: "Hips / glutes"
         case .thighs: "Front of thighs"
         case .hamstrings: "Hamstrings"
         case .knees: "Knees"
