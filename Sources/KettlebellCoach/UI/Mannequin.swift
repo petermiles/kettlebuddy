@@ -308,12 +308,13 @@ final class MannequinController: NSObject, SCNSceneRendererDelegate {
         fill.light?.intensity = 450
         scene.rootNode.addChildNode(fill)
 
-        // Three-quarter side view: best angle for judging a hip hinge.
+        // Three-quarter side view, framed so a standing figure (about 1.85 m) fills roughly 80% of the view height.
         let camera = SCNNode()
         camera.camera = SCNCamera()
+        camera.camera?.projectionDirection = .vertical
         camera.camera?.fieldOfView = 38
-        camera.position = SCNVector3(2.7, 1.25, 2.1)
-        camera.look(at: SCNVector3(0, 0.82, 0))
+        camera.position = SCNVector3(2.5, 1.3, 1.95)
+        camera.look(at: SCNVector3(0, 0.93, 0))
         camera.name = "camera"
         scene.rootNode.addChildNode(camera)
     }

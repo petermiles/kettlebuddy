@@ -8,12 +8,23 @@ struct DashboardView: View {
     let scheduler: Scheduler
     let startSlot: (Slot) -> Void
     let updateCheckIn: () -> Void
-    // Debug: --tab N opens on that tab.
-    @State private var tab: Tab = {
+    @State private var tab: Tab
+
+    /// `initialTab` picks the tab the window opens on (the Settings… menu item uses it); without it, `--tab N` or Today.
+    init(store: Store, scheduler: Scheduler, startSlot: @escaping (Slot) -> Void, updateCheckIn: @escaping () -> Void, initialTab: Tab? = nil) {
+        self.store = store
+        self.scheduler = scheduler
+        self.startSlot = startSlot
+        self.updateCheckIn = updateCheckIn
+        _tab = State(initialValue: initialTab ?? Self.debugTab ?? .today)
+    }
+
+    /// Debug: --tab N opens on that tab.
+    private static var debugTab: Tab? {
         let a = CommandLine.arguments
-        guard let i = a.firstIndex(of: "--tab"), i + 1 < a.count, let n = Int(a[i + 1]), Tab.allCases.indices.contains(n) else { return .today }
+        guard let i = a.firstIndex(of: "--tab"), i + 1 < a.count, let n = Int(a[i + 1]), Tab.allCases.indices.contains(n) else { return nil }
         return Tab.allCases[n]
-    }()
+    }
 
     enum Tab: String, CaseIterable { case today = "Today", progress = "Progress", settings = "Plan & settings", library = "Exercises" }
 
@@ -56,7 +67,9 @@ private struct TodayTab: View {
                             .foregroundStyle(.secondary)
                     }
                     Spacer()
-                    Label("\(store.streak(now: now)) day streak", systemImage: "flame.fill").font(.title3).foregroundStyle(.orange)
+                    let streak = store.streak(now: now)
+                    Label(streak > 0 ? "\(streak) day streak" : "Start a streak today", systemImage: "flame.fill")
+                        .font(.title3).foregroundStyle(streak > 0 ? Color.orange : Color.secondary)
                 }
 
                 GroupBox {
@@ -126,7 +139,7 @@ private struct TodayTab: View {
         switch record?.status {
         case .done: Label("Done", systemImage: "checkmark.circle.fill").foregroundStyle(.green)
         case .skipped: Label("Skipped", systemImage: "forward.circle.fill").foregroundStyle(.orange)
-        case .missed: Label("Missed", systemImage: "xmark.circle").foregroundStyle(.red)
+        case .missed: Label("Missed", systemImage: "minus.circle").foregroundStyle(.secondary)
         case nil: EmptyView()
         }
     }
@@ -167,6 +180,8 @@ private struct ProgressTab: View {
                     .pickerStyle(.segmented).frame(width: 260)
                 }
 
+                chartBox("Current targets") { targetsTable }
+
                 chartBox("Snacks per day") {
                     let counts = Dictionary(grouping: recent) { "\($0.day)|\($0.status.rawValue)" }
                         .compactMap { key, rs -> DayCount? in
@@ -174,32 +189,23 @@ private struct ProgressTab: View {
                             guard let d = rs.first.map({ cal.startOfDay(for: $0.at) }) else { return nil }
                             return DayCount(date: d, status: String(parts[1]), count: rs.count)
                         }
-                    Chart(counts) {
-                        BarMark(x: .value("Day", $0.date, unit: .day), y: .value("Snacks", $0.count))
-                            .foregroundStyle(by: .value("Status", $0.status))
+                    if Set(recent.map(\.day)).count < 2 {
+                        ChartEmptyState(height: 200)
+                    } else {
+                        Chart(counts) {
+                            BarMark(x: .value("Day", $0.date, unit: .day), y: .value("Snacks", $0.count))
+                                .foregroundStyle(by: .value("Status", $0.status))
+                        }
+                        .chartForegroundStyleScale(["done": Color.green, "skipped": Color.orange, "missed": Color.secondary.opacity(0.5)])
+                        .chartXScale(domain: from...cal.date(byAdding: .day, value: 1, to: today)!)
+                        .frame(height: 200)
                     }
-                    .chartForegroundStyleScale(["done": Color.green, "skipped": Color.orange, "missed": Color.red.opacity(0.6)])
-                    .chartXScale(domain: from...cal.date(byAdding: .day, value: 1, to: today)!)
-                    .frame(height: 200)
                 }
 
                 chartBox("Bell weight by exercise") {
-                    let bell = Library.all.filter { $0.kind == .bell }
-                    let points = bell.flatMap { e -> [(String, Date, Double)] in
-                        var pts = [(e.name, store.startDate, Kettlebell.weight(e.startWeight))]
-                        pts += store.progressHistory.filter { $0.exerciseID == e.id }.map { (e.name, $0.date, Kettlebell.weight($0.weightIndex)) }
-                        let now = store.progress[e.id]?.weightIndex ?? e.startWeight
-                        pts.append((e.name, Date(), Kettlebell.weight(now)))
-                        return pts
+                    LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 16, alignment: .top), count: 3), alignment: .leading, spacing: 18) {
+                        ForEach(Library.all.filter { $0.kind == .bell }) { BellWeightChart(exercise: $0, store: store) }
                     }
-                    Chart(points.indices, id: \.self) { i in
-                        LineMark(x: .value("Date", points[i].1), y: .value("lb", points[i].2))
-                            .foregroundStyle(by: .value("Exercise", points[i].0))
-                            .interpolationMethod(.stepEnd)
-                    }
-                    .chartYScale(domain: 0...42)
-                    .chartXScale(domain: store.startDate...max(Date(), cal.date(byAdding: .day, value: 14, to: store.startDate)!))
-                    .frame(height: 200)
                 }
 
                 chartBox("Pain from your check-ins") { painGrid }
@@ -218,6 +224,27 @@ private struct ProgressTab: View {
                 }
             }
             .padding(24)
+        }
+    }
+
+    private var targetsTable: some View {
+        Grid(alignment: .leading, horizontalSpacing: 36, verticalSpacing: 8) {
+            GridRow {
+                ForEach(["Move", "Weight", "Reps", "Last change"], id: \.self) {
+                    Text($0).font(.caption).foregroundStyle(.secondary)
+                }
+            }
+            Divider()
+            ForEach(Library.all.filter { $0.kind == .bell }) { e in
+                let p = store.progress[e.id] ?? ExerciseProgress(for: e)
+                let changed = store.progressHistory.last { $0.exerciseID == e.id }?.date
+                GridRow {
+                    Text(e.name)
+                    Text(Kettlebell.label(p.weightIndex)).monospacedDigit().foregroundStyle(.orange)
+                    Text(repsText(e, p.reps)).monospacedDigit()
+                    Text(changed.map { $0.formatted(.dateTime.month(.abbreviated).day()) } ?? "Starting point").foregroundStyle(.secondary)
+                }
+            }
         }
     }
 
@@ -261,6 +288,69 @@ private struct ProgressTab: View {
             VStack(alignment: .leading) { content() }.frame(maxWidth: .infinity, alignment: .leading).padding(6)
         } label: { Text(title).font(.headline) }
     }
+}
+
+/// One bell move's weight over time: a step line, or a note until there are at least two days of data.
+private struct BellWeightChart: View {
+    let exercise: Exercise
+    let store: Store
+
+    private struct Point: Identifiable {
+        let id: Int
+        let date: Date
+        let lb: Double
+    }
+
+    private var points: [Point] {
+        var raw = [(store.startDate, exercise.startWeight)]
+        raw += store.progressHistory.filter { $0.exerciseID == exercise.id }.map { ($0.date, $0.weightIndex) }
+        raw.append((Date(), store.progress[exercise.id]?.weightIndex ?? exercise.startWeight))
+        return raw.enumerated().map { Point(id: $0.offset, date: $0.element.0, lb: Kettlebell.weight($0.element.1)) }
+    }
+
+    var body: some View {
+        let data = points
+        let cal = Calendar.current
+        let span = cal.dateComponents([.day], from: cal.startOfDay(for: data[0].date), to: cal.startOfDay(for: data[data.count - 1].date)).day ?? 0
+        VStack(alignment: .leading, spacing: 6) {
+            HStack {
+                Text(exercise.name).font(.subheadline.bold())
+                Spacer()
+                Text(Kettlebell.label(store.progress[exercise.id]?.weightIndex ?? exercise.startWeight))
+                    .font(.caption).foregroundStyle(.orange)
+            }
+            if span < 1 {
+                ChartEmptyState(height: 110)
+            } else {
+                Chart(data) {
+                    LineMark(x: .value("Date", $0.date), y: .value("lb", $0.lb))
+                        .interpolationMethod(.stepEnd)
+                        .foregroundStyle(Color.orange)
+                }
+                .chartYScale(domain: 0...42)
+                .chartYAxis { AxisMarks(values: [0.0, 20.0, 40.0]) }
+                .chartXScale(domain: data[0].date...data[data.count - 1].date)
+                .chartXAxis { AxisMarks(values: .automatic(desiredCount: 3)) }
+                .frame(height: 110)
+            }
+        }
+    }
+}
+
+private struct ChartEmptyState: View {
+    let height: CGFloat
+
+    var body: some View {
+        Text("Charts fill in after a few days of snacks")
+            .font(.callout).foregroundStyle(.secondary).multilineTextAlignment(.center)
+            .frame(maxWidth: .infinity, minHeight: height)
+            .background(Color.secondary.opacity(0.12), in: RoundedRectangle(cornerRadius: 8))
+    }
+}
+
+/// "8 reps", or "30 s" for the suitcase march, which is timed.
+private func repsText(_ exercise: Exercise, _ reps: Int) -> String {
+    exercise.id == Library.suitcaseMarch.id ? "\(reps) s" : "\(reps) reps"
 }
 
 // MARK: Settings
@@ -317,25 +407,27 @@ private struct SettingsTab: View {
                     .font(.caption).foregroundStyle(.secondary)
             }
 
-            Section("Exercises") {
-                Text("Turn moves off to keep them out of every snack. Bell moves: set the weight and reps you're at. Progression carries on from there.")
-                    .font(.caption).foregroundStyle(.secondary)
+            Section {
                 ForEach(Library.all) { e in
-                    HStack {
+                    HStack(spacing: 12) {
                         Toggle(e.name, isOn: Binding(
                             get: { !store.settings.excluded.contains(e.id) },
                             set: { on in store.updateSettings { if on { $0.excluded.remove(e.id) } else { $0.excluded.insert(e.id) } } }
                         ))
+                        .labelsHidden()
+                        Text(e.name)
                         Spacer()
                         if e.kind == .bell {
                             let p = store.progress[e.id] ?? ExerciseProgress(for: e)
-                            Stepper("\(Kettlebell.label(p.weightIndex))", onIncrement: {
-                                store.setProgress(e.id, weightIndex: p.weightIndex + 1, reps: p.reps)
-                            }, onDecrement: {
-                                store.setProgress(e.id, weightIndex: p.weightIndex - 1, reps: p.reps)
-                            })
-                            .frame(width: 140)
-                            Stepper("\(p.reps) \(e.id == Library.suitcaseMarch.id ? "s" : "reps")", onIncrement: {
+                            Picker("Weight", selection: Binding(
+                                get: { p.weightIndex },
+                                set: { store.setProgress(e.id, weightIndex: $0, reps: p.reps) }
+                            )) {
+                                ForEach(Kettlebell.settings.indices, id: \.self) { Text(Kettlebell.label($0)).tag($0) }
+                            }
+                            .labelsHidden()
+                            .frame(width: 110)
+                            Stepper(repsText(e, p.reps), onIncrement: {
                                 store.setProgress(e.id, weightIndex: p.weightIndex, reps: p.reps + e.repStep)
                             }, onDecrement: {
                                 store.setProgress(e.id, weightIndex: p.weightIndex, reps: p.reps - e.repStep)
@@ -343,6 +435,12 @@ private struct SettingsTab: View {
                             .frame(width: 130)
                         }
                     }
+                }
+            } header: {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Exercises")
+                    Text("Turn moves off to keep them out of every snack. Bell moves: set the weight and reps you're at. Progression carries on from there.")
+                        .font(.caption).foregroundStyle(.secondary).textCase(nil)
                 }
             }
         }

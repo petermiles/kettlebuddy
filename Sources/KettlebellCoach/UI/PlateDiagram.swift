@@ -5,6 +5,9 @@ struct PlateDiagram: View {
     let weightIndex: Int
     var compact = false
 
+    /// Readable on both the dark overlay and the menu's system appearance.
+    private static let mutedText = Color.primary.opacity(0.7)
+
     var body: some View {
         VStack(alignment: .leading, spacing: compact ? 6 : 10) {
             Text("Set the dial to \(Kettlebell.label(weightIndex))")
@@ -29,24 +32,24 @@ struct PlateDiagram: View {
                 ZStack {
                     Capsule()
                         .fill(on ? Color.orange : Color.clear)
-                        .overlay(Capsule().stroke(on ? Color.orange : Color.secondary.opacity(0.6), style: StrokeStyle(lineWidth: 1.5, dash: on ? [] : [4, 3])))
+                        .overlay(Capsule().stroke(on ? Color.orange : Self.mutedText, style: StrokeStyle(lineWidth: 1.5, dash: on ? [] : [4, 3])))
                     Text(String(format: "%g lb", Kettlebell.platesLb[i]))
                         .font(.caption.monospacedDigit().bold())
-                        .foregroundStyle(on ? Color.black : Color.secondary)
+                        .foregroundStyle(on ? Color.black : Self.mutedText)
                 }
                 .frame(width: 140 - CGFloat(abs(i - 2) * 6), height: compact ? 15 : 19)
             }
-            Capsule().fill(Color.secondary.opacity(0.5)).frame(width: 110, height: 8)
+            Capsule().fill(Color.primary.opacity(0.5)).frame(width: 110, height: 8)
         }
     }
 
     private var legend: some View {
         VStack(alignment: .leading, spacing: 8) {
             Label("Orange plates lift with the bell", systemImage: "circle.fill").foregroundStyle(.orange)
-            Label("Dashed plates stay in the base", systemImage: "circle.dashed").foregroundStyle(.secondary)
+            Label("Dashed plates stay in the base", systemImage: "circle.dashed").foregroundStyle(Self.mutedText)
             Text("Frame alone is \(Kettlebell.label(0)). Check the dial clicks fully into place before you lift.")
-                .font(.callout)
-                .foregroundStyle(.secondary)
+                .font(.system(size: 14))
+                .foregroundStyle(Self.mutedText)
                 .fixedSize(horizontal: false, vertical: true)
         }
         .frame(maxWidth: 240, alignment: .leading)

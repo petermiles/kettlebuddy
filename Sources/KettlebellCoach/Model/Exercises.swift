@@ -44,6 +44,19 @@ enum Library {
         $0.arms(fwd: 0, out: -9)
     }
 
+    /// Both hands resting on the front of the hips. `fwd` is the world angle of the upper arms (they swing back as the torso tips forward).
+    private static func handsOnHips(_ p: inout Pose, fwd: Double = -8, elbow: Double = 75) {
+        p.arms(fwd: fwd, out: 28, twist: -45, elbow: elbow)
+    }
+
+    /// Arms folded across the chest, the left forearm over the right so they don't overlap.
+    private static let crossedArms = Pose.standing.with {
+        $0.armFwdL = 62; $0.armFwdR = 45
+        $0.armOutL = -20; $0.armOutR = -20
+        $0.armTwistL = -75; $0.armTwistR = -75
+        $0.elbowL = 80; $0.elbowR = 80
+    }
+
     // MARK: Fundamentals
 
     static let hingeDrill = Exercise(
@@ -72,8 +85,8 @@ enum Library {
         ],
         focus: [.glutes, .hamstrings],
         motion: Motion(keyframes: [
-            Keyframe(pose: Pose.standing.with { $0.arms(fwd: 10, out: 20, elbow: 80) }, hold: 0.6, move: 1.3, label: "Stand tall"),
-            Keyframe(pose: hinge.with { $0.lean = 55; $0.arms(fwd: 40, out: 20, elbow: 80) }, hold: 0.5, move: 1.1, label: "Hips back to the wall"),
+            Keyframe(pose: Pose.standing.with { handsOnHips(&$0) }, hold: 0.6, move: 1.3, label: "Stand tall"),
+            Keyframe(pose: hinge.with { $0.lean = 55; handsOnHips(&$0, fwd: -55, elbow: 85) }, hold: 0.5, move: 1.1, label: "Hips back to the wall"),
         ]),
         repRange: 8...12, repStep: 2
     )
@@ -174,17 +187,17 @@ enum Library {
         focus: [.upperBack, .arms],
         motion: Motion(keyframes: [
             Keyframe(pose: Pose.standing.with {
-                $0.legs(hip: 18, knee: 24)
-                $0.lean = 50
-                $0.armFwdL = 50; $0.elbowL = 0
+                $0.legs(hip: 22, knee: 28)
+                $0.lean = 55
+                $0.armFwdL = 25; $0.elbowL = 0
                 $0.armFwdR = 0; $0.elbowR = 0
                 $0.bell = .right
             }, hold: 0.4, move: 1.0, label: "Arm long"),
             Keyframe(pose: Pose.standing.with {
-                $0.legs(hip: 18, knee: 24)
-                $0.lean = 50
-                $0.armFwdL = 50; $0.elbowL = 0
-                $0.armFwdR = -30; $0.elbowR = 95; $0.armOutR = 10
+                $0.legs(hip: 22, knee: 28)
+                $0.lean = 55
+                $0.armFwdL = 25; $0.elbowL = 0
+                $0.armFwdR = -55; $0.elbowR = 55; $0.armOutR = 8
                 $0.bell = .right
             }, hold: 0.8, move: 1.3, label: "Elbow to hip pocket"),
         ]),
@@ -216,9 +229,9 @@ enum Library {
         focus: [.core, .shoulders],
         motion: Motion(keyframes: [
             Keyframe(pose: Pose.standing.with { $0.armOutR = 8; $0.bell = .right }, hold: 0.2, move: 0.5, label: "Stand tall"),
-            Keyframe(pose: Pose.standing.with { $0.hipL = 70; $0.kneeL = 85; $0.armOutR = 8; $0.bell = .right }, hold: 0.4, move: 0.5, label: "Left knee up"),
+            Keyframe(pose: Pose.standing.with { $0.hipL = 85; $0.kneeL = 95; $0.armOutR = 8; $0.bell = .right }, hold: 0.4, move: 0.5, label: "Left knee up"),
             Keyframe(pose: Pose.standing.with { $0.armOutR = 8; $0.bell = .right }, hold: 0.2, move: 0.5, label: "Stand tall"),
-            Keyframe(pose: Pose.standing.with { $0.hipR = 70; $0.kneeR = 85; $0.armOutR = 8; $0.bell = .right }, hold: 0.4, move: 0.5, label: "Right knee up"),
+            Keyframe(pose: Pose.standing.with { $0.hipR = 85; $0.kneeR = 95; $0.armOutR = 8; $0.bell = .right }, hold: 0.4, move: 0.5, label: "Right knee up"),
         ]),
         startWeight: 2, repRange: 20...45, repStep: 5
     )
@@ -254,7 +267,7 @@ enum Library {
             Keyframe(pose: Pose.standing.with {
                 $0.legs(hip: 28, knee: 32)
                 $0.lean = 64
-                $0.arms(fwd: -28, out: -6)
+                $0.arms(fwd: -38, out: -6)
                 $0.bell = .both; $0.hang = .alongArm; $0.legOut = 20
             }, hold: 0.05, move: 0.45, label: "Hike back"),
             Keyframe(pose: Pose.standing.with {
@@ -284,7 +297,7 @@ enum Library {
         focus: [.neck],
         motion: Motion(keyframes: [
             Keyframe(pose: Pose.standing.with { $0.headBack = -0.02 }, hold: 0.8, move: 0.8, label: "Relaxed"),
-            Keyframe(pose: Pose.standing.with { $0.headBack = 0.035; $0.neck = 6 }, hold: 2.5, move: 0.8, label: "Glide back, hold"),
+            Keyframe(pose: Pose.standing.with { $0.headBack = 0.05 }, hold: 3.0, move: 0.8, label: "Glide back, hold"),
         ]),
         repRange: 8...12, repStep: 2
     )
@@ -307,7 +320,7 @@ enum Library {
         safety: ["Only go as high as you can without pinching in the shoulder."],
         focus: [.upperBack, .shoulders],
         motion: Motion(keyframes: [
-            Keyframe(pose: Pose.standing.with { $0.arms(fwd: 0, out: 80, twist: 90, elbow: 95) }, hold: 0.4, move: 1.6, label: "Goal post"),
+            Keyframe(pose: Pose.standing.with { $0.arms(fwd: 0, out: 80, twist: 90, elbow: 90) }, hold: 0.4, move: 1.6, label: "Goal post"),
             Keyframe(pose: Pose.standing.with { $0.arms(fwd: 0, out: 150, twist: 90, elbow: 30) }, hold: 0.4, move: 1.6, label: "Slide up"),
         ]),
         repRange: 6...10, repStep: 2
@@ -328,8 +341,8 @@ enum Library {
         safety: ["Smooth and pain-free."],
         focus: [.upperBack],
         motion: Motion(keyframes: [
-            Keyframe(pose: Pose.standing.with { $0.arms(fwd: 30, out: -35, elbow: 125); $0.twist = 40 }, hold: 0.6, move: 1.6, label: "Turn left"),
-            Keyframe(pose: Pose.standing.with { $0.arms(fwd: 30, out: -35, elbow: 125); $0.twist = -40 }, hold: 0.6, move: 1.6, label: "Turn right"),
+            Keyframe(pose: crossedArms.with { $0.twist = 40 }, hold: 0.6, move: 1.6, label: "Turn left"),
+            Keyframe(pose: crossedArms.with { $0.twist = -40 }, hold: 0.6, move: 1.6, label: "Turn right"),
         ]),
         repRange: 6...10, repStep: 2
     )
@@ -339,7 +352,7 @@ enum Library {
         name: "Standing cat-cow",
         kind: .mobility,
         why: "Rounds and arches the upper back to loosen it.",
-        setup: ["Hands on your thighs just above the knees, knees soft, back flat."],
+        setup: ["Hips back and knees bent, hands on your thighs just above the knees, back flat."],
         cues: [
             "Cat: round your upper back, pushing between your shoulder blades toward the ceiling, and tuck your chin.",
             "Cow: lift your chest forward and open it, looking slightly ahead. Don't crank your neck back.",
@@ -350,12 +363,12 @@ enum Library {
         focus: [.upperBack, .neck],
         motion: Motion(keyframes: [
             Keyframe(pose: Pose.standing.with {
-                $0.legs(hip: 25, knee: 35); $0.lean = 40; $0.curve = 28; $0.neck = 25
-                $0.arms(fwd: 35, out: 4, elbow: 0)
+                $0.legs(hip: 50, knee: 60); $0.lean = 58; $0.curve = 26; $0.neck = 25
+                $0.arms(fwd: -41, out: 2, elbow: 62)
             }, hold: 0.6, move: 1.6, label: "Cat: round"),
             Keyframe(pose: Pose.standing.with {
-                $0.legs(hip: 25, knee: 35); $0.lean = 45; $0.curve = -14; $0.neck = -12
-                $0.arms(fwd: 35, out: 4, elbow: 0)
+                $0.legs(hip: 50, knee: 60); $0.lean = 65; $0.curve = -14; $0.neck = -12
+                $0.arms(fwd: -9, out: 2, elbow: 8)
             }, hold: 0.6, move: 1.6, label: "Cow: open chest"),
         ]),
         repRange: 6...10, repStep: 2
@@ -366,7 +379,7 @@ enum Library {
         name: "Upper trap stretch",
         kind: .mobility,
         why: "Stretches the muscle running from your neck to your shoulder, a common spot for desk tension.",
-        setup: ["Sit tall and hold the edge of your chair with your right hand."],
+        setup: ["Stand tall, right arm long and pressed down toward the floor."],
         cues: [
             "Tilt your left ear toward your left shoulder.",
             "Optional: rest your left hand on your head for gentle extra weight. Don't pull.",
@@ -376,9 +389,17 @@ enum Library {
         safety: ["A mild stretch only. Numbness or tingling down an arm means stop."],
         focus: [.neck, .shoulders],
         motion: Motion(keyframes: [
-            Keyframe(pose: Pose.standing.with { $0.neckTilt = 35; $0.armOutR = 12 }, hold: 2.5, move: 1.2, label: "Ear to left shoulder"),
+            Keyframe(pose: Pose.standing.with {
+                $0.neckTilt = 35
+                $0.armFwdR = -5; $0.armOutR = 12; $0.elbowR = 0
+                $0.armOutL = 140; $0.armTwistL = 90; $0.elbowL = 100
+            }, hold: 2.5, move: 1.2, label: "Ear to left shoulder"),
             Keyframe(pose: Pose.standing, hold: 0.5, move: 1.2, label: "Back to center"),
-            Keyframe(pose: Pose.standing.with { $0.neckTilt = -35; $0.armOutL = 12 }, hold: 2.5, move: 1.2, label: "Ear to right shoulder"),
+            Keyframe(pose: Pose.standing.with {
+                $0.neckTilt = -35
+                $0.armFwdL = -5; $0.armOutL = 12; $0.elbowL = 0
+                $0.armOutR = 140; $0.armTwistR = 90; $0.elbowR = 100
+            }, hold: 2.5, move: 1.2, label: "Ear to right shoulder"),
             Keyframe(pose: Pose.standing, hold: 0.5, move: 1.2, label: "Back to center"),
         ]),
         repRange: 20...40, repStep: 5
@@ -400,7 +421,7 @@ enum Library {
         focus: [.upperBack, .shoulders],
         motion: Motion(keyframes: [
             Keyframe(pose: Pose.standing.with { $0.arms(fwd: 88, out: -4, elbow: 0) }, hold: 0.4, move: 1.0, label: "Reach forward"),
-            Keyframe(pose: Pose.standing.with { $0.arms(fwd: 70, out: 55, elbow: 95) }, hold: 1.6, move: 1.0, label: "Squeeze back and down"),
+            Keyframe(pose: Pose.standing.with { $0.arms(fwd: 15, out: 70, elbow: 95) }, hold: 1.6, move: 1.0, label: "Squeeze back and down"),
         ]),
         repRange: 10...15, repStep: 1
     )
@@ -411,7 +432,7 @@ enum Library {
         $0.kneel = true
         $0.hipL = 88; $0.kneeL = 92
         $0.hipR = 0; $0.kneeR = 92
-        $0.arms(fwd: 10, out: 8, elbow: 20)
+        handsOnHips(&$0)
     }
 
     static let hipFlexorStretch = Exercise(
@@ -437,7 +458,7 @@ enum Library {
         focus: [.quads, .glutes],
         motion: Motion(keyframes: [
             Keyframe(pose: halfKneel, hold: 0.8, move: 1.4, label: "Tall, squeeze back glute"),
-            Keyframe(pose: halfKneel.with { $0.hipR = -22; $0.hipL = 78; $0.kneeL = 110; $0.lean = -4 }, hold: 2.2, move: 1.4, label: "Hips forward, hold"),
+            Keyframe(pose: halfKneel.with { $0.hipR = -22; $0.hipL = 84; $0.kneeL = 115; $0.lean = -4 }, hold: 2.2, move: 1.4, label: "Hips forward, hold"),
         ]),
         repRange: 30...45, repStep: 5
     )
@@ -458,11 +479,12 @@ enum Library {
         safety: ["If you can't reach your ankle, loop a towel or strap around it."],
         focus: [.quads],
         motion: Motion(keyframes: [
-            Keyframe(pose: Pose.standing.with { $0.armOutL = 30; $0.elbowL = 20 }, hold: 0.5, move: 1.2, label: "Stand tall"),
+            Keyframe(pose: Pose.standing.with { $0.kneeL = 8; $0.armFwdL = 15; $0.armOutL = 30; $0.elbowL = 20 }, hold: 0.5, move: 1.2, label: "Stand tall"),
             Keyframe(pose: Pose.standing.with {
-                $0.hipR = -12; $0.kneeR = 145
-                $0.armFwdR = -35; $0.elbowR = 25; $0.armOutR = 12
-                $0.armOutL = 30; $0.elbowL = 20
+                $0.kneeL = 8
+                $0.hipR = -8; $0.kneeR = 155
+                $0.armFwdR = -22; $0.armOutR = -6; $0.elbowR = 4
+                $0.armFwdL = 15; $0.armOutL = 30; $0.elbowL = 20
             }, hold: 2.5, move: 1.2, label: "Heel to glute, hold"),
         ]),
         repRange: 30...45, repStep: 5
@@ -488,12 +510,12 @@ enum Library {
         motion: Motion(keyframes: [
             Keyframe(pose: Pose.standing.with {
                 $0.hipR = 55; $0.kneeR = 5; $0.kneeL = 8
-                $0.arms(fwd: 35, out: 4, elbow: 5)
+                $0.arms(fwd: 15, out: 4, elbow: 5)
             }, hold: 0.6, move: 1.6, label: "Heel up, tall"),
             Keyframe(pose: Pose.standing.with {
                 $0.hipR = 55; $0.kneeR = 5; $0.kneeL = 8
                 $0.lean = 35
-                $0.arms(fwd: 25, out: 4, elbow: 5)
+                $0.arms(fwd: -6, out: 4, elbow: 8)
             }, hold: 2.4, move: 1.4, label: "Hinge forward, flat back"),
         ]),
         repRange: 30...45, repStep: 5
@@ -515,8 +537,8 @@ enum Library {
         safety: ["Pinching at the front of the ankle means you've gone far enough."],
         focus: [.calves],
         motion: Motion(keyframes: [
-            Keyframe(pose: halfKneel.with { $0.arms(fwd: 40, out: 4, elbow: 10) }, hold: 0.4, move: 0.9, label: "Rock back"),
-            Keyframe(pose: halfKneel.with { $0.hipL = 80; $0.kneeL = 120; $0.lean = 15; $0.arms(fwd: 40, out: 4, elbow: 10) }, hold: 0.8, move: 0.9, label: "Knee over toes, heel down"),
+            Keyframe(pose: halfKneel.with { $0.lean = 28; $0.arms(fwd: 27, out: -8, elbow: 3); $0.armOutR = -22 }, hold: 0.4, move: 0.9, label: "Rock back"),
+            Keyframe(pose: halfKneel.with { $0.hipR = -20; $0.hipL = 85; $0.kneeL = 110; $0.lean = 33; $0.arms(fwd: 24, out: -8, elbow: 3); $0.armOutR = -22 }, hold: 0.8, move: 0.9, label: "Knee over toes, heel down"),
         ]),
         repRange: 10...15, repStep: 1
     )
@@ -540,8 +562,8 @@ enum Library {
             Keyframe(pose: Pose.standing.with { $0.arms(fwd: 80, out: 8, elbow: 25) }, hold: 0.4, move: 1.3, label: "Hands on the wall"),
             Keyframe(pose: Pose.standing.with {
                 $0.hipL = 25; $0.kneeL = 35; $0.hipR = -22; $0.kneeR = 0
-                $0.lean = 12
-                $0.arms(fwd: 80, out: 8, elbow: 40)
+                $0.lean = 16
+                $0.arms(fwd: 78, out: 8, elbow: 35)
             }, hold: 2.5, move: 1.3, label: "Back heel down, lean in"),
         ]),
         repRange: 30...45, repStep: 5

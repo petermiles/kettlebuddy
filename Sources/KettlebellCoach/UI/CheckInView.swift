@@ -6,6 +6,8 @@ struct CheckInView: View {
     let recent: [CheckIn]
     let finish: (CheckIn) -> Void
     let minimize: () -> Void
+
+    private static let helperText = Color.white.opacity(0.7)
     @State private var checkIn: CheckIn
 
     init(day: String, existing: CheckIn?, recent: [CheckIn], minimize: @escaping () -> Void, finish: @escaping (CheckIn) -> Void) {
@@ -22,7 +24,7 @@ struct CheckInView: View {
             Color(white: 0.08).ignoresSafeArea()
             HStack(alignment: .top, spacing: 56) {
                 VStack(alignment: .leading, spacing: 24) {
-                    Text("Morning check-in").font(.title3).foregroundStyle(.secondary)
+                    Text("Morning check-in").font(.title3).foregroundStyle(Self.helperText)
                     Text("How's your body today?").font(.system(size: 48, weight: .bold))
 
                     VStack(alignment: .leading, spacing: 10) {
@@ -37,12 +39,6 @@ struct CheckInView: View {
                     VStack(alignment: .leading, spacing: 10) {
                         Text("Where does it hurt?").font(.title3.bold())
                         BodyDiagram(checkIn: $checkIn)
-                        let marked = PainArea.allCases.filter { checkIn.level($0) > 0 }
-                        Text(marked.isEmpty ? "Nothing marked: no pain today." : marked.map { "\($0.label) (\(CheckIn.levels[checkIn.level($0)].lowercased()))" }.joined(separator: " · "))
-                            .font(.callout.bold())
-                            .foregroundStyle(marked.isEmpty ? .secondary : .primary)
-                            .lineLimit(2)
-                            .frame(width: 560, height: 40, alignment: .topLeading)
                     }
 
                     Toggle("Sharp, shooting, numb or tingling pain anywhere", isOn: $checkIn.nerve)
@@ -69,12 +65,13 @@ struct CheckInView: View {
                     Text("Recent days").font(.title3.bold())
                     if recent.isEmpty {
                         Text("Your first check-in. From tomorrow, earlier days show here and feed into the plan.")
-                            .foregroundStyle(.secondary)
+                            .font(.system(size: 14))
+                            .foregroundStyle(Self.helperText)
                     }
                     ForEach(recent.suffix(5).reversed(), id: \.day) { c in
                         VStack(alignment: .leading, spacing: 2) {
                             Text(c.day).font(.headline.monospacedDigit())
-                            Text(c.summary).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                            Text(c.summary).font(.system(size: 14)).foregroundStyle(Self.helperText).fixedSize(horizontal: false, vertical: true)
                         }
                     }
                 }

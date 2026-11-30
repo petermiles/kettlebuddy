@@ -22,8 +22,12 @@ struct MenuView: View {
                         .font(.caption).foregroundStyle(.secondary)
                 }
                 Spacer()
-                Label("\(store.streak(now: now)) day streak", systemImage: "flame.fill").foregroundStyle(.orange)
+                let streak = store.streak(now: now)
+                Label(streak > 0 ? "\(streak) day streak" : "Start a streak today", systemImage: "flame.fill")
+                    .foregroundStyle(streak > 0 ? Color.orange : Color.secondary)
             }
+
+            if !slots.isEmpty { nextSnack(scheduler.nextOpenSlot(now: now), now: now) }
 
             if Program.isTrainingDay(now) {
                 VStack(alignment: .leading, spacing: 4) {
@@ -96,6 +100,33 @@ struct MenuView: View {
         .frame(width: 400)
     }
 
+    /// The headline of the menu: what is coming up and how long until it.
+    private func nextSnack(_ slot: Slot?, now: Date) -> some View {
+        let cal = Calendar.current
+        let minutesNow = cal.component(.hour, from: now) * 60 + cal.component(.minute, from: now)
+        let wait = slot.map { $0.hour * 60 - minutesNow } ?? 0
+        return VStack(alignment: .leading, spacing: 2) {
+            if let slot {
+                Text(wait <= 0 ? "Due now: \(slot.snack.title)" : "Next: \(slot.snack.title) at \(slot.timeText)")
+                    .font(.title3.bold())
+                if wait > 0 {
+                    Text(Self.relative(minutes: wait)).font(.callout).foregroundStyle(.secondary)
+                }
+            } else {
+                Text("No more snacks today").font(.title3.bold())
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(10)
+        .background(Color.orange.opacity(slot != nil && wait <= 0 ? 0.25 : 0.12), in: RoundedRectangle(cornerRadius: 8))
+    }
+
+    private static func relative(minutes: Int) -> String {
+        guard minutes >= 60 else { return "in \(minutes) min" }
+        let (h, m) = (minutes / 60, minutes % 60)
+        return m == 0 ? "in \(h) h" : "in \(h) h \(m) min"
+    }
+
     private func stat(_ value: String, _ label: String) -> some View {
         VStack(alignment: .leading) {
             Text(value).font(.title2.bold().monospacedDigit())
@@ -107,7 +138,7 @@ struct MenuView: View {
         switch status {
         case .done: "checkmark.circle.fill"
         case .skipped: "forward.circle.fill"
-        case .missed: "xmark.circle"
+        case .missed: "minus.circle"
         case nil: "circle"
         }
     }
@@ -116,7 +147,7 @@ struct MenuView: View {
         switch status {
         case .done: .green
         case .skipped: .orange
-        case .missed: .red
+        case .missed: .secondary
         case nil: .secondary
         }
     }
@@ -128,21 +159,25 @@ struct LibraryView: View {
     @State private var selection: String? = Library.all.first?.id
 
     var body: some View {
-        NavigationSplitView {
-            List(selection: $selection) {
-                Section("Kettlebell") { rows(.bell) }
-                Section("No weight") { rows(.bodyweight) }
-                Section("Mobility") { rows(.mobility) }
+        // The detail pane must fit beside the 260pt list at the dashboard's 1000pt minimum width; when it
+        // didn't, the HStack overflowed and centred, pushing the list's first letters off the window edge.
+        HStack(spacing: 0) {
+            ScrollView {
+                LazyVStack(alignment: .leading, spacing: 2) {
+                    section("Kettlebell", .bell)
+                    section("No weight", .bodyweight)
+                    section("Mobility", .mobility)
+                }
+                .padding(.vertical, 10)
             }
-            .listStyle(.sidebar)
-            .padding(.horizontal, 6)
-            .navigationSplitViewColumnWidth(260)
-        } detail: {
+            .frame(width: 260)
+            Divider()
+            Group {
             if let id = selection {
                 let exercise = Library.exercise(id)
                 HStack(alignment: .top, spacing: 24) {
                     ExerciseVisual(exercise: exercise)
-                        .frame(minWidth: 480, maxWidth: .infinity, maxHeight: .infinity)
+                        .frame(minWidth: 320, maxWidth: .infinity, maxHeight: .infinity)
                     ScrollView {
                         VStack(alignment: .leading, spacing: 16) {
                             Text(exercise.name).font(.largeTitle.bold())
@@ -156,16 +191,48 @@ struct LibraryView: View {
                         }
                         .frame(maxWidth: .infinity, alignment: .leading)
                     }
-                    .frame(width: 440)
+                    .frame(minWidth: 300, idealWidth: 420, maxWidth: 440)
                 }
                 .padding(24)
             }
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
     }
 
-    private func rows(_ kind: ExerciseKind) -> some View {
-        ForEach(Library.all.filter { $0.kind == kind }) { e in
-            Text(e.name).tag(e.id)
+    private func section(_ title: String, _ kind: ExerciseKind) -> some View {
+        Group {
+            Text(title).font(.caption.bold()).foregroundStyle(.secondary).textCase(.uppercase)
+                .padding(.horizontal, 18).padding(.top, 10).padding(.bottom, 4)
+            ForEach(Library.all.filter { $0.kind == kind }) { e in
+                LibraryRow(name: e.name, selected: selection == e.id) { selection = e.id }
+            }
         }
+    }
+}
+
+/// One selectable move in the library list: accent background when selected, light highlight on hover.
+private struct LibraryRow: View {
+    let name: String
+    let selected: Bool
+    let select: () -> Void
+    @State private var hovering = false
+
+    var body: some View {
+        Button(action: select) {
+            Text(name)
+                .foregroundStyle(selected ? Color.white : Color.primary)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.horizontal, 12).padding(.vertical, 6)
+                .background(
+                    RoundedRectangle(cornerRadius: 6)
+                        .fill(selected ? Color.accentColor : hovering ? Color.primary.opacity(0.1) : Color.clear)
+                )
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .padding(.horizontal, 6)
+        .onHover { hovering = $0 }
+        .accessibilityAddTraits(selected ? .isSelected : [])
     }
 }

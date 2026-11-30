@@ -35,28 +35,35 @@ struct ExerciseVisual: View {
             .clipShape(RoundedRectangle(cornerRadius: 14))
 
             HStack {
-                Picker("", selection: $mode) {
+                Picker("View", selection: $mode) {
                     ForEach(Mode.allCases, id: \.self) { Text($0.rawValue) }
                 }
                 .pickerStyle(.segmented)
-                .frame(width: 150)
+                .labelsHidden()
+                .frame(width: 120)
                 .disabled(videoID == nil)
+                .accessibilityLabel("Show 3D figure or video")
 
                 Spacer()
                 switch mode {
                 case .model:
-                    Text("Drag to turn the figure").font(.caption).foregroundStyle(.secondary)
-                    Picker("", selection: $speed) {
+                    Text("Drag to rotate").font(.system(size: 14)).foregroundStyle(Color.primary.opacity(0.7)).lineLimit(1)
+                        .layoutPriority(-1) // first thing to truncate when the pane is narrow
+                    Picker("Speed", selection: $speed) {
                         Text("¼×").tag(0.25)
                         Text("½×").tag(0.5)
                         Text("1×").tag(1.0)
                     }
                     .pickerStyle(.segmented)
-                    .frame(width: 150)
+                    .labelsHidden()
+                    .frame(width: 120)
+                    .accessibilityLabel("Animation speed")
                     Button(paused ? "Play" : "Pause") { paused.toggle() }
+                        .accessibilityLabel(paused ? "Play animation" : "Pause animation")
                 case .video:
                     if let videoID {
                         Link("Open in browser", destination: Videos.watchURL(videoID))
+                            .accessibilityLabel("Open video in browser")
                     }
                 }
             }
@@ -73,7 +80,7 @@ struct ExerciseInfo: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
             if showWhy {
-                Text(exercise.why).foregroundStyle(.secondary)
+                Text(exercise.why).foregroundStyle(Color.primary.opacity(0.7))
             }
             section("Set up", exercise.setup, symbol: "1.circle", color: .blue)
             section("Do it", exercise.cues, symbol: "checkmark.circle", color: .green)

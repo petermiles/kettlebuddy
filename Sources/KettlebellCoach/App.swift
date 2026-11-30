@@ -1,7 +1,7 @@
 import AppKit
 import SwiftUI
 
-final class AppDelegate: NSObject, NSApplicationDelegate {
+final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
     let store = Store()
     lazy var scheduler = Scheduler(store: store)
     private let overlay = OverlayController()
@@ -9,8 +9,20 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         NSApp.setActivationPolicy(.regular) // in the Dock and ⌘-Tab; clicking the Dock icon opens the dashboard
+        installMainMenu()
+        // The SwiftUI App lifecycle builds its own main menu while it finishes launching, which can replace the one
+        // set above. Setting it again on the next run-loop turn makes sure ours is the one that stays.
+        DispatchQueue.main.async { [weak self] in self?.installMainMenu() }
         scheduler.present = { [weak self] slot in self?.present(slot) }
         overlay.onMinimizedChange = { [weak self] minimized in self?.scheduler.minimized = minimized }
+        if CommandLine.arguments.contains("--menu") {
+            // Debug: the menu bar popover's content in a plain window.
+            let w = NSWindow(contentRect: NSRect(x: 80, y: 80, width: 400, height: 600), styleMask: [.titled], backing: .buffered, defer: false)
+            w.contentView = NSHostingView(rootView: MenuView(store: store, scheduler: scheduler, updateCheckIn: {}, restore: {}, openDashboard: {}))
+            w.makeKeyAndOrderFront(nil)
+            debugWindow = w
+            return
+        }
         if CommandLine.arguments.contains("--dashboard") {
             // Debug: open the dashboard in a plain window (no scheduler).
             let w = NSWindow(contentRect: NSRect(x: 80, y: 80, width: 1200, height: 860), styleMask: [.titled, .closable, .resizable], backing: .buffered, defer: false)
@@ -92,19 +104,88 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         return false
     }
 
+    /// Closing the dashboard (red button, ⌘W) must leave the menu bar item and scheduler running.
+    func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool {
+        false
+    }
+
     private var dashboard: NSWindow?
 
     func openDashboard() {
-        if dashboard == nil {
-            let w = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 1200, height: 860), styleMask: [.titled, .closable, .miniaturizable, .resizable], backing: .buffered, defer: false)
+        showDashboard()
+    }
+
+    /// Opens or raises the dashboard. With a `tab`, the window's content is rebuilt so it opens on that tab.
+    func showDashboard(tab: DashboardView.Tab? = nil) {
+        let isNew = dashboard == nil
+        let w = dashboard ?? NSWindow(contentRect: NSRect(x: 0, y: 0, width: 1200, height: 860), styleMask: [.titled, .closable, .miniaturizable, .resizable], backing: .buffered, defer: false)
+        if isNew {
             w.title = "Kettlebell Coach"
             w.isReleasedWhenClosed = false
-            w.contentView = NSHostingView(rootView: DashboardView(store: store, scheduler: scheduler, startSlot: startSlot, updateCheckIn: updateCheckIn))
             w.center()
             dashboard = w
         }
-        dashboard?.makeKeyAndOrderFront(nil)
+        if isNew || tab != nil {
+            w.contentView = NSHostingView(rootView: DashboardView(store: store, scheduler: scheduler, startSlot: startSlot, updateCheckIn: updateCheckIn, initialTab: tab))
+        }
+        if w.isMiniaturized { w.deminiaturize(nil) }
+        w.makeKeyAndOrderFront(nil)
         NSApp.activate(ignoringOtherApps: true)
+    }
+
+    private func installMainMenu() {
+        let main = NSMenu()
+
+        let appMenu = NSMenu(title: "Kettlebell Coach")
+        appMenu.addItem(menuItem("About Kettlebell Coach", #selector(NSApplication.orderFrontStandardAboutPanel(_:)), target: NSApp))
+        appMenu.addItem(.separator())
+        appMenu.addItem(menuItem("Settings…", #selector(openSettings), key: ",", target: self))
+        appMenu.addItem(.separator())
+        appMenu.addItem(menuItem("Hide Kettlebell Coach", #selector(NSApplication.hide(_:)), key: "h", target: NSApp))
+        appMenu.addItem(.separator())
+        appMenu.addItem(menuItem("Quit Kettlebell Coach", #selector(NSApplication.terminate(_:)), key: "q", target: NSApp))
+
+        let snackMenu = NSMenu(title: "Snack")
+        snackMenu.addItem(menuItem("Open Dashboard", #selector(openDashboardFromMenu), key: "1", target: self))
+        snackMenu.addItem(menuItem("Start Next Snack", #selector(startNextSnack), key: "n", target: self))
+        snackMenu.addItem(menuItem("Check In…", #selector(checkInFromMenu), target: self))
+
+        // Nil targets: Close and Minimize act on whichever window is key.
+        let windowMenu = NSMenu(title: "Window")
+        windowMenu.addItem(menuItem("Close", #selector(NSWindow.performClose(_:)), key: "w"))
+        windowMenu.addItem(menuItem("Minimize", #selector(NSWindow.performMiniaturize(_:)), key: "m"))
+
+        for submenu in [appMenu, snackMenu, windowMenu] {
+            let item = NSMenuItem(title: submenu.title, action: nil, keyEquivalent: "")
+            item.submenu = submenu
+            main.addItem(item)
+        }
+        NSApp.mainMenu = main
+        NSApp.windowsMenu = windowMenu
+    }
+
+    private func menuItem(_ title: String, _ action: Selector, key: String = "", target: AnyObject? = nil) -> NSMenuItem {
+        let item = NSMenuItem(title: title, action: action, keyEquivalent: key)
+        item.target = target
+        return item
+    }
+
+    @objc private func openSettings() { showDashboard(tab: .settings) }
+    @objc private func openDashboardFromMenu() { showDashboard() }
+    @objc private func startNextSnack() { scheduler.startNow() }
+    @objc private func checkInFromMenu() { updateCheckIn() }
+
+    /// The overlay is a borderless window that handles ⌘M itself (Minimize = "give me a moment"), so the Window
+    /// menu's Close and Minimize step aside unless the key window is an ordinary titled one.
+    func validateMenuItem(_ item: NSMenuItem) -> Bool {
+        guard let action = item.action else { return true }
+        switch action {
+        case #selector(startNextSnack): return scheduler.nextOpenSlot() != nil && !scheduler.overlayVisible
+        case #selector(checkInFromMenu): return !scheduler.overlayVisible
+        case #selector(NSWindow.performClose(_:)): return NSApp.keyWindow?.styleMask.contains(.closable) == true
+        case #selector(NSWindow.performMiniaturize(_:)): return NSApp.keyWindow?.styleMask.contains(.miniaturizable) == true
+        default: return true
+        }
     }
 
     func startSlot(_ slot: Slot) {
@@ -146,7 +227,7 @@ private struct MenuLabel: View {
 
     var body: some View {
         let streak = store.streak()
-        Image(systemName: "dumbbell.fill")
+        Image(nsImage: KettlebellGlyph.menuBarImage)
         Text(streak > 0 ? "\(streak)" : "")
     }
 }

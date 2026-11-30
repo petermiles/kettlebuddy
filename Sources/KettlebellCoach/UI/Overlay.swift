@@ -7,9 +7,10 @@ private final class OverlayWindow: NSWindow {
 }
 
 /// Covers every display, above full-screen apps and on every Space, until the snack is resolved.
-/// It can always be minimized: the snack keeps its place and comes back after `returnAfter`, or from the menu bar.
+/// It can always be minimized: a short "give me a moment" that keeps the snack's place and comes back after
+/// `returnAfter` (or from the menu bar). Pushing a snack later is Snooze's job, which is limited.
 final class OverlayController {
-    static let returnAfter: TimeInterval = 10 * 60
+    static let returnAfter: TimeInterval = 2 * 60
 
     private var windows: [NSWindow] = []
     private var returnTimer: Timer?
