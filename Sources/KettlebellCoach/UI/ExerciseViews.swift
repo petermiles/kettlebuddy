@@ -1,0 +1,97 @@
+import SwiftUI
+
+/// The 3D mannequin, or the short demo video, for one exercise.
+struct ExerciseVisual: View {
+    let exercise: Exercise
+    @State private var mode = Mode.model
+    @State private var speed = 1.0
+    @State private var paused = false
+    @State private var phase = ""
+
+    enum Mode: String, CaseIterable { case model = "3D", video = "Video" }
+
+    private var videoID: String? { Videos.youtubeID(for: exercise.id) }
+
+    var body: some View {
+        VStack(spacing: 8) {
+            ZStack(alignment: .bottomLeading) {
+                switch mode {
+                case .model:
+                    MannequinView(exercise: exercise, speed: speed, paused: paused, phase: $phase)
+                    if !phase.isEmpty {
+                        Text(phase)
+                            .font(.title2.bold())
+                            .padding(.horizontal, 14).padding(.vertical, 8)
+                            .background(.black.opacity(0.55), in: RoundedRectangle(cornerRadius: 10))
+                            .foregroundStyle(.white)
+                            .padding(14)
+                    }
+                case .video:
+                    if let videoID {
+                        VideoView(youtubeID: videoID)
+                    }
+                }
+            }
+            .clipShape(RoundedRectangle(cornerRadius: 14))
+
+            HStack {
+                Picker("", selection: $mode) {
+                    ForEach(Mode.allCases, id: \.self) { Text($0.rawValue) }
+                }
+                .pickerStyle(.segmented)
+                .frame(width: 150)
+                .disabled(videoID == nil)
+
+                Spacer()
+                switch mode {
+                case .model:
+                    Text("Drag to turn the figure").font(.caption).foregroundStyle(.secondary)
+                    Picker("", selection: $speed) {
+                        Text("¼×").tag(0.25)
+                        Text("½×").tag(0.5)
+                        Text("1×").tag(1.0)
+                    }
+                    .pickerStyle(.segmented)
+                    .frame(width: 150)
+                    Button(paused ? "Play" : "Pause") { paused.toggle() }
+                case .video:
+                    if let videoID {
+                        Link("Open in browser", destination: Videos.watchURL(videoID))
+                    }
+                }
+            }
+        }
+        .onChange(of: exercise.id) { mode = .model; phase = "" }
+    }
+}
+
+/// How to do the move: why, setup, cues, mistakes, safety.
+struct ExerciseInfo: View {
+    let exercise: Exercise
+    var showWhy = true
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            if showWhy {
+                Text(exercise.why).foregroundStyle(.secondary)
+            }
+            section("Set up", exercise.setup, symbol: "1.circle", color: .blue)
+            section("Do it", exercise.cues, symbol: "checkmark.circle", color: .green)
+            section("Avoid", exercise.mistakes, symbol: "xmark.circle", color: .orange)
+            section("Safety", exercise.safety, symbol: "exclamationmark.shield", color: .red)
+        }
+    }
+
+    private func section(_ title: String, _ lines: [String], symbol: String, color: Color) -> some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text(title).font(.headline)
+            ForEach(lines, id: \.self) { line in
+                Label {
+                    Text(line).fixedSize(horizontal: false, vertical: true)
+                } icon: {
+                    Image(systemName: symbol).foregroundStyle(color)
+                }
+            }
+        }
+    }
+}

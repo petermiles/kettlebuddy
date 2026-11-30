@@ -1,0 +1,258 @@
+import Foundation
+
+enum SnackKind: String, Codable {
+    case strength, mobility, skill
+
+    var label: String {
+        switch self {
+        case .strength: "Strength"
+        case .mobility: "Mobility"
+        case .skill: "Skill practice"
+        }
+    }
+}
+
+/// One exercise inside a snack. Exactly one of `reps` or `seconds` is set.
+struct SnackItem: Identifiable {
+    let exerciseID: String
+    var sets: Int
+    var reps: Int?
+    var seconds: Int?
+    var perSide = false
+    /// Dial index on the bell, nil for bodyweight and mobility moves.
+    var weightIndex: Int?
+    var restSeconds = 30
+
+    var id: String { exerciseID }
+    var exercise: Exercise { Library.exercise(exerciseID) }
+
+    var amountText: String {
+        let amount = reps.map { "\($0) reps" } ?? "\(seconds ?? 0) s"
+        return "\(sets) × \(amount)\(perSide ? " each side" : "")"
+    }
+}
+
+struct Snack: Identifiable {
+    let id: String
+    let title: String
+    let kind: SnackKind
+    var items: [SnackItem]
+
+    var swingReps: Int {
+        items.filter { $0.exerciseID == Library.swing.id }.reduce(0) { $0 + $1.sets * ($1.reps ?? 0) }
+    }
+
+    var minutes: Int { kind == .mobility ? 3 : 5 }
+}
+
+struct Slot: Identifiable {
+    let index: Int
+    let hour: Int
+    let snack: Snack
+    var id: Int { index }
+
+    var timeText: String {
+        let h = hour > 12 ? hour - 12 : hour
+        return "\(h):00 \(hour < 12 ? "AM" : "PM")"
+    }
+}
+
+/// Builds each weekday's snacks from the program week and your progression.
+enum Program {
+    static let firstHour = 9
+    static let lastHour = 16 // last snack starts at 4 PM; the day ends at 5
+    static let mobilityOnlyWeekday = 4 // Wednesday (Calendar weekday: 1 = Sunday)
+    static let fundamentalsWeeks = 2
+
+    static func isTrainingDay(_ date: Date, calendar: Calendar = .current) -> Bool {
+        let weekday = calendar.component(.weekday, from: date)
+        return weekday != 1 && weekday != 7
+    }
+
+    static func programWeek(start: Date, on date: Date, calendar: Calendar = .current) -> Int {
+        let days = calendar.dateComponents([.day], from: calendar.startOfDay(for: start), to: calendar.startOfDay(for: date)).day ?? 0
+        return max(days, 0) / 7 + 1
+    }
+
+    /// Most swing reps allowed in one day: 60 in week 3, +10 a week, capped at 150.
+    static func swingCap(week: Int) -> Int {
+        min(60 + max(week - 3, 0) * 10, 150)
+    }
+
+    struct DayPlan {
+        var slots: [Slot]
+        /// Why today's plan differs from the standard one (from the morning check-in and recent days).
+        var notes: [String]
+    }
+
+    static func plan(
+        for date: Date, start: Date, progress: [String: ExerciseProgress],
+        checkIn: CheckIn? = nil, history: [CheckIn] = [], yesterday: [SnackRecord] = [],
+        calendar: Calendar = .current
+    ) -> DayPlan {
+        guard isTrainingDay(date, calendar: calendar) else { return DayPlan(slots: [], notes: []) }
+        let week = programWeek(start: start, on: date, calendar: calendar)
+        let swingsUnlocked = week > fundamentalsWeeks
+        let mobilityOnly = calendar.component(.weekday, from: date) == mobilityOnlyWeekday
+
+        let kinds: [String] = mobilityOnly
+            ? ["M1", "M2", "M3", "M1", "M2", "M3", "M1", "M2"]
+            : ["M1", "SA", "K1", "M2", "SB", "K2", "M3", "SC"]
+
+        let day = max(calendar.dateComponents([.day], from: calendar.startOfDay(for: start), to: calendar.startOfDay(for: date)).day ?? 0, 0)
+        var snacks = kinds.enumerated().map { i, code in
+            snack(code, swings: swingsUnlocked, progress: progress, rotation: day * kinds.count + i)
+        }
+        let notes = Tailor.apply(&snacks, checkIn: checkIn, history: history, yesterday: yesterday, seed: day)
+        if swingsUnlocked { capSwings(&snacks, cap: swingCap(week: week)) }
+
+        return DayPlan(slots: snacks.enumerated().map { i, s in Slot(index: i, hour: firstHour + i, snack: s) }, notes: notes)
+    }
+
+    static func item(_ e: Exercise, sets: Int, progress: [String: ExerciseProgress], perSide: Bool = false, rest: Int = 45, seconds: Bool = false) -> SnackItem {
+        let p = progress[e.id] ?? ExerciseProgress(for: e)
+        return SnackItem(
+            exerciseID: e.id,
+            sets: sets,
+            reps: seconds ? nil : p.reps,
+            seconds: seconds ? p.reps : nil,
+            perSide: perSide,
+            weightIndex: e.kind == .bell ? p.weightIndex : nil,
+            restSeconds: rest
+        )
+    }
+
+    static func mobility(_ e: Exercise, perSide: Bool = false, seconds: Bool = false) -> SnackItem {
+        let reps = e.repRange.lowerBound
+        return SnackItem(exerciseID: e.id, sets: 1, reps: seconds ? nil : reps, seconds: seconds ? reps : nil, perSide: perSide, restSeconds: 10)
+    }
+
+    /// Hip, thigh, hamstring and ankle moves for sitting all day. Each mobility snack gets one, rotating through the day.
+    static let lowerBodyPool = [
+        mobility(Library.hipFlexorStretch, perSide: true, seconds: true),
+        mobility(Library.hamstringStretch, perSide: true, seconds: true),
+        mobility(Library.ankleRock, perSide: true),
+        mobility(Library.quadStretch, perSide: true, seconds: true),
+        mobility(Library.calfStretch, perSide: true, seconds: true),
+    ]
+
+    static func lowerBodyMove(_ rotation: Int) -> SnackItem {
+        lowerBodyPool[rotation % lowerBodyPool.count]
+    }
+
+    /// `rotation` picks the lower-body move for mobility snacks; it differs per slot and per day.
+    static func snack(_ code: String, swings: Bool, progress p: [String: ExerciseProgress], rotation: Int = 0) -> Snack {
+        switch code {
+        case "M1":
+            return Snack(id: code, title: "Neck reset + legs", kind: .mobility, items: [
+                mobility(Library.chinTuck), mobility(Library.scapSqueeze), lowerBodyMove(rotation),
+            ])
+        case "M2":
+            return Snack(id: code, title: "Upper-back opener + legs", kind: .mobility, items: [
+                mobility(Library.wallAngel), mobility(Library.thoracicRotation, perSide: true), lowerBodyMove(rotation),
+            ])
+        case "M3":
+            return Snack(id: code, title: "Desk unwind + legs", kind: .mobility, items: [
+                mobility(Library.catCow), mobility(Library.upperTrapStretch, perSide: true, seconds: true), lowerBodyMove(rotation),
+            ])
+        case "SA":
+            let first = swings
+                ? item(Library.swing, sets: 3, progress: p, rest: 60)
+                : item(Library.deadlift, sets: 2, progress: p)
+            return Snack(id: code, title: swings ? "Swings + squats" : "Deadlifts + squats", kind: .strength, items: [
+                first, item(Library.gobletSquat, sets: 2, progress: p),
+            ])
+        case "SB":
+            return Snack(id: code, title: "Row + carry", kind: .strength, items: [
+                item(Library.row, sets: 2, progress: p, perSide: true, rest: 30),
+                item(Library.suitcaseMarch, sets: 1, progress: p, perSide: true, rest: 20, seconds: true),
+            ])
+        case "SC":
+            let first = swings
+                ? item(Library.swing, sets: 3, progress: p, rest: 60)
+                : item(Library.gobletSquat, sets: 2, progress: p)
+            return Snack(id: code, title: swings ? "Swings + deadlifts" : "Squats + deadlifts", kind: .strength, items: [
+                first, item(Library.deadlift, sets: 2, progress: p),
+            ])
+        case "K1":
+            return Snack(id: code, title: "Hinge practice", kind: .skill, items: [
+                item(Library.hingeDrill, sets: 1, progress: p, rest: 20),
+                SnackItem(exerciseID: Library.deadlift.id, sets: 1, reps: 5, weightIndex: max((p[Library.deadlift.id] ?? ExerciseProgress(for: Library.deadlift)).weightIndex - 1, 0), restSeconds: 20),
+            ])
+        default: // K2
+            if swings {
+                return Snack(id: code, title: "Swing practice", kind: .skill, items: [
+                    item(Library.hingeDrill, sets: 1, progress: p, rest: 20),
+                    SnackItem(exerciseID: Library.swing.id, sets: 2, reps: 5, weightIndex: (p[Library.swing.id] ?? ExerciseProgress(for: Library.swing)).weightIndex, restSeconds: 45),
+                ])
+            }
+            return Snack(id: code, title: "Squat practice", kind: .skill, items: [
+                SnackItem(exerciseID: Library.gobletSquat.id, sets: 2, reps: 5, weightIndex: max((p[Library.gobletSquat.id] ?? ExerciseProgress(for: Library.gobletSquat)).weightIndex - 1, 0), restSeconds: 30),
+            ])
+        }
+    }
+
+    /// Trims swing sets, latest snack first, until the day fits under the cap.
+    private static func capSwings(_ snacks: inout [Snack], cap: Int) {
+        var total = snacks.reduce(0) { $0 + $1.swingReps }
+        for s in snacks.indices.reversed() {
+            for i in snacks[s].items.indices where snacks[s].items[i].exerciseID == Library.swing.id {
+                let reps = snacks[s].items[i].reps ?? 0
+                while total > cap, snacks[s].items[i].sets > 1 {
+                    snacks[s].items[i].sets -= 1
+                    total -= reps
+                }
+            }
+        }
+    }
+}
+
+/// Per-exercise progression: reps climb through the rep range, then the bell goes up one dial step.
+struct ExerciseProgress: Codable, Equatable {
+    var weightIndex: Int
+    var reps: Int
+    var easyStreak = 0
+
+    init(for exercise: Exercise) {
+        weightIndex = exercise.startWeight
+        reps = exercise.repRange.lowerBound
+    }
+
+    enum Rating: String, Codable, CaseIterable {
+        case tooEasy, right, tooHard
+
+        var label: String {
+            switch self {
+            case .tooEasy: "Too easy"
+            case .right: "About right"
+            case .tooHard: "Too hard"
+            }
+        }
+    }
+
+    /// Two "too easy" ratings in a row add reps (or a dial step at the top of the range). "Too hard" backs off at once.
+    mutating func apply(_ rating: Rating, exercise e: Exercise) {
+        switch rating {
+        case .right:
+            easyStreak = 0
+        case .tooEasy:
+            easyStreak += 1
+            guard easyStreak >= 2 else { return }
+            easyStreak = 0
+            if reps + e.repStep <= e.repRange.upperBound {
+                reps += e.repStep
+            } else if e.kind == .bell, weightIndex < Kettlebell.maxIndex {
+                weightIndex += 1
+                reps = e.repRange.lowerBound
+            }
+        case .tooHard:
+            easyStreak = 0
+            if reps - e.repStep >= e.repRange.lowerBound {
+                reps -= e.repStep
+            } else if e.kind == .bell, weightIndex > 0 {
+                weightIndex -= 1
+                reps = e.repRange.upperBound
+            }
+        }
+    }
+}

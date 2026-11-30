@@ -1,0 +1,180 @@
+import Foundation
+import Observation
+
+struct SnackRecord: Codable, Identifiable {
+    enum Status: String, Codable { case done, skipped, missed }
+
+    var id: String { "\(day)#\(slot)" }
+    let day: String // yyyy-MM-dd, local time
+    let slot: Int
+    let snackID: String
+    let title: String
+    let kind: SnackKind
+    let status: Status
+    var reason: String?
+    var rating: ExerciseProgress.Rating?
+    var swingReps = 0
+    var minutes = 0
+    let at: Date
+}
+
+private struct StoreFile: Codable {
+    var startDate: Date
+    var records: [SnackRecord]
+    var progress: [String: ExerciseProgress]
+    /// Optional so logs written before check-ins existed still load.
+    var checkIns: [CheckIn]?
+}
+
+/// Everything the app remembers, in ~/Library/Application Support/KettlebellCoach/log.json.
+@Observable
+final class Store {
+    static let directory = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
+        .appendingPathComponent("KettlebellCoach", isDirectory: true)
+    private static let file = directory.appendingPathComponent("log.json")
+
+    /// Days that count toward the streak need at least this many finished snacks.
+    static let streakThreshold = 4
+
+    private(set) var startDate: Date
+    private(set) var records: [SnackRecord]
+    private(set) var progress: [String: ExerciseProgress]
+    private(set) var checkIns: [CheckIn]
+
+    init() {
+        if let data = try? Data(contentsOf: Self.file),
+           let saved = try? Self.decoder.decode(StoreFile.self, from: data) {
+            startDate = saved.startDate
+            records = saved.records
+            progress = saved.progress
+            checkIns = saved.checkIns ?? []
+        } else {
+            startDate = Date()
+            records = []
+            progress = [:]
+            checkIns = []
+            save()
+        }
+    }
+
+    static func dayKey(_ date: Date) -> String {
+        let c = Calendar.current.dateComponents([.year, .month, .day], from: date)
+        return String(format: "%04d-%02d-%02d", c.year!, c.month!, c.day!)
+    }
+
+    func checkIn(for date: Date) -> CheckIn? {
+        let day = Self.dayKey(date)
+        return checkIns.last { $0.day == day }
+    }
+
+    func saveCheckIn(_ checkIn: CheckIn) {
+        checkIns.removeAll { $0.day == checkIn.day }
+        checkIns.append(checkIn)
+        save()
+    }
+
+    /// Today's snacks, tailored to today's check-in, the week's earlier check-ins and how the last training day felt.
+    func plan(for date: Date) -> Program.DayPlan {
+        let cal = Calendar.current
+        var prev = cal.date(byAdding: .day, value: -1, to: date)!
+        while !Program.isTrainingDay(prev) { prev = cal.date(byAdding: .day, value: -1, to: prev)! }
+        let prevKey = Self.dayKey(prev)
+        let today = Self.dayKey(date)
+        return Program.plan(
+            for: date, start: startDate, progress: progress,
+            checkIn: checkIn(for: date),
+            history: Array(checkIns.filter { $0.day < today }.suffix(10)),
+            yesterday: records.filter { $0.day == prevKey }
+        )
+    }
+
+    func slots(for date: Date) -> [Slot] {
+        plan(for: date).slots
+    }
+
+    func record(day: String, slot: Int) -> SnackRecord? {
+        records.last { $0.day == day && $0.slot == slot }
+    }
+
+    func log(_ status: SnackRecord.Status, slot: Slot, on date: Date, reason: String? = nil, rating: ExerciseProgress.Rating? = nil) {
+        let day = Self.dayKey(date)
+        guard record(day: day, slot: slot.index) == nil else { return }
+        records.append(SnackRecord(
+            day: day, slot: slot.index, snackID: slot.snack.id, title: slot.snack.title, kind: slot.snack.kind,
+            status: status, reason: reason, rating: rating,
+            swingReps: status == .done ? slot.snack.swingReps : 0,
+            minutes: status == .done ? slot.snack.minutes : 0,
+            at: Date()
+        ))
+        if let rating, status == .done {
+            for item in slot.snack.items where item.exercise.kind == .bell {
+                var p = progress[item.exerciseID] ?? ExerciseProgress(for: item.exercise)
+                p.apply(rating, exercise: item.exercise)
+                progress[item.exerciseID] = p
+            }
+        }
+        save()
+    }
+
+    func doneCount(on date: Date) -> Int {
+        let day = Self.dayKey(date)
+        return records.filter { $0.day == day && $0.status == .done }.count
+    }
+
+    /// Consecutive training days with at least `streakThreshold` snacks done. Today counts once it qualifies
+    /// and never breaks the streak while it's still in progress.
+    func streak(now: Date = Date()) -> Int {
+        let cal = Calendar.current
+        var day = cal.startOfDay(for: now)
+        var count = 0
+        if Program.isTrainingDay(day), doneCount(on: day) >= Self.streakThreshold { count += 1 }
+        day = cal.date(byAdding: .day, value: -1, to: day)!
+        while day >= cal.startOfDay(for: startDate) {
+            if Program.isTrainingDay(day) {
+                guard doneCount(on: day) >= Self.streakThreshold else { break }
+                count += 1
+            }
+            day = cal.date(byAdding: .day, value: -1, to: day)!
+        }
+        return count
+    }
+
+    struct WeekTotals { var snacks = 0, swings = 0, minutes = 0, skipped = 0 }
+
+    func weekTotals(now: Date = Date()) -> WeekTotals {
+        let cal = Calendar.current
+        guard let week = cal.dateInterval(of: .weekOfYear, for: now) else { return WeekTotals() }
+        var t = WeekTotals()
+        for r in records where r.at >= week.start && r.at < week.end {
+            switch r.status {
+            case .done: t.snacks += 1; t.swings += r.swingReps; t.minutes += r.minutes
+            case .skipped: t.skipped += 1
+            case .missed: break
+            }
+        }
+        return t
+    }
+
+    private static let encoder: JSONEncoder = {
+        let e = JSONEncoder()
+        e.outputFormatting = [.prettyPrinted, .sortedKeys]
+        e.dateEncodingStrategy = .iso8601
+        return e
+    }()
+
+    private static let decoder: JSONDecoder = {
+        let d = JSONDecoder()
+        d.dateDecodingStrategy = .iso8601
+        return d
+    }()
+
+    private func save() {
+        do {
+            try FileManager.default.createDirectory(at: Self.directory, withIntermediateDirectories: true)
+            let data = try Self.encoder.encode(StoreFile(startDate: startDate, records: records, progress: progress, checkIns: checkIns))
+            try data.write(to: Self.file, options: .atomic)
+        } catch {
+            NSLog("KettlebellCoach: failed to save log: \(error)")
+        }
+    }
+}
