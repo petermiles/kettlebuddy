@@ -216,6 +216,42 @@ enum Program {
         }
     }
 
+    /// A workout you can start any time from the dashboard or menu, outside the hourly snacks.
+    struct Workout: Identifiable {
+        let id: String
+        let title: String
+        let blurb: String
+        let codes: [String]
+    }
+
+    static let workouts: [Workout] = [
+        Workout(id: "full", title: "Full session", blurb: "All three strength snacks back to back, plus a mobility warm-up. About 20 min.", codes: ["M1", "SA", "SB", "SC"]),
+        Workout(id: "SA", title: "Hinge + squat", blurb: "Deadlifts (or swings from week 3) and goblet squats. About 5 min.", codes: ["SA"]),
+        Workout(id: "SB", title: "Row + carry", blurb: "Rows and a suitcase march. About 5 min.", codes: ["SB"]),
+        Workout(id: "SC", title: "Squat + hinge", blurb: "Goblet squats (or swings) and deadlifts. About 5 min.", codes: ["SC"]),
+        Workout(id: "skill", title: "Technique practice", blurb: "Light hinge and squat practice. About 3 min.", codes: ["K1", "K2"]),
+        Workout(id: "mobility", title: "Mobility flow", blurb: "Neck, upper back and legs. About 8 min.", codes: ["M1", "M2", "M3"]),
+    ]
+
+    /// Builds a workout as one snack, using today's week, your weights, exclusions and leg-move rotation.
+    static func snack(for workout: Workout, start: Date, progress: [String: ExerciseProgress], date: Date = Date()) -> Snack {
+        let swings = programWeek(start: start, on: date) > fundamentalsWeeks
+        let seed = Int(date.timeIntervalSince1970 / 3600)
+        var parts = workout.codes.enumerated().map { i, code in snack(code, swings: swings, progress: progress, rotation: seed + i) }
+        removeExcluded(&parts)
+        var items: [SnackItem] = []
+        for item in parts.flatMap(\.items) {
+            // One block per exercise: a repeat appearance adds sets instead of a second identical block.
+            if let i = items.firstIndex(where: { $0.exerciseID == item.exerciseID }) {
+                items[i].sets += item.sets
+            } else {
+                items.append(item)
+            }
+        }
+        let kind: SnackKind = parts.contains { $0.kind == .strength } ? .strength : (parts.first?.kind ?? .mobility)
+        return Snack(id: "W-\(workout.id)", title: workout.title, kind: kind, items: items)
+    }
+
     /// Trims swing sets, latest snack first, until the day fits under the cap.
     private static func capSwings(_ snacks: inout [Snack], cap: Int) {
         var total = snacks.reduce(0) { $0 + $1.swingReps }

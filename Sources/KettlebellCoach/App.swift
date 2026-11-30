@@ -18,7 +18,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         if CommandLine.arguments.contains("--menu") {
             // Debug: the menu bar popover's content in a plain window.
             let w = NSWindow(contentRect: NSRect(x: 80, y: 80, width: 400, height: 600), styleMask: [.titled], backing: .buffered, defer: false)
-            w.contentView = NSHostingView(rootView: MenuView(store: store, scheduler: scheduler, updateCheckIn: {}, restore: {}, openDashboard: {}))
+            w.contentView = NSHostingView(rootView: MenuView(store: store, scheduler: scheduler, updateCheckIn: {}, restore: {}, openDashboard: {}, startWorkout: { _ in }))
             w.makeKeyAndOrderFront(nil)
             debugWindow = w
             return
@@ -27,7 +27,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
             // Debug: open the dashboard in a plain window (no scheduler).
             let w = NSWindow(contentRect: NSRect(x: 80, y: 80, width: 1200, height: 860), styleMask: [.titled, .closable, .resizable], backing: .buffered, defer: false)
             w.title = "Kettlebell Coach"
-            w.contentView = NSHostingView(rootView: DashboardView(store: store, scheduler: scheduler, startSlot: { _ in }, updateCheckIn: {}))
+            w.contentView = NSHostingView(rootView: DashboardView(store: store, scheduler: scheduler, startSlot: { _ in }, startWorkout: { _ in }, updateCheckIn: {}))
             w.makeKeyAndOrderFront(nil)
             NSApp.activate(ignoringOtherApps: true)
             debugWindow = w
@@ -126,7 +126,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
             dashboard = w
         }
         if isNew || tab != nil {
-            w.contentView = NSHostingView(rootView: DashboardView(store: store, scheduler: scheduler, startSlot: startSlot, updateCheckIn: updateCheckIn, initialTab: tab))
+            w.contentView = NSHostingView(rootView: DashboardView(store: store, scheduler: scheduler, startSlot: startSlot, startWorkout: startWorkout, updateCheckIn: updateCheckIn, initialTab: tab))
         }
         if w.isMiniaturized { w.deminiaturize(nil) }
         w.makeKeyAndOrderFront(nil)
@@ -188,8 +188,26 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         }
     }
 
+    /// Starts (or redoes) a scheduled snack from the dashboard. An open or minimized snack is replaced.
     func startSlot(_ slot: Slot) {
+        closeOpenOverlay()
         scheduler.start(slot)
+    }
+
+    /// Starts a workout on demand, tailored to today's check-in. Logged as an extra session.
+    func startWorkout(_ workout: Program.Workout) {
+        closeOpenOverlay()
+        let now = Date()
+        var snacks = [Program.snack(for: workout, start: store.startDate, progress: store.progress, date: now)]
+        _ = Tailor.apply(&snacks, checkIn: store.checkIn(for: now), history: store.checkIns, yesterday: [], seed: 0)
+        scheduler.start(Slot(index: -1, hour: Calendar.current.component(.hour, from: now), snack: snacks[0]))
+    }
+
+    private func closeOpenOverlay() {
+        guard scheduler.overlayVisible else { return }
+        Speech.shared.stop()
+        overlay.close()
+        scheduler.dismissed()
     }
 
     func restoreOverlay() {
@@ -198,7 +216,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
 
     /// From the menu: change today's check-in (pain can change during the day). Re-plans the rest of the day.
     func updateCheckIn() {
-        guard !scheduler.overlayVisible else { return }
+        closeOpenOverlay()
         let now = Date()
         scheduler.presentedSlot = -1
         overlay.showCheckIn(day: Store.dayKey(now), existing: store.checkIn(for: now), recent: store.checkIns.filter { $0.day != Store.dayKey(now) }) { [weak self] checkIn in
@@ -214,7 +232,7 @@ struct KettlebellCoachApp: App {
 
     var body: some Scene {
         MenuBarExtra {
-            MenuView(store: delegate.store, scheduler: delegate.scheduler, updateCheckIn: delegate.updateCheckIn, restore: delegate.restoreOverlay, openDashboard: delegate.openDashboard)
+            MenuView(store: delegate.store, scheduler: delegate.scheduler, updateCheckIn: delegate.updateCheckIn, restore: delegate.restoreOverlay, openDashboard: delegate.openDashboard, startWorkout: delegate.startWorkout)
         } label: {
             MenuLabel(store: delegate.store)
         }

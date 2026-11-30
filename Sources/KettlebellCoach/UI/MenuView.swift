@@ -6,6 +6,7 @@ struct MenuView: View {
     let updateCheckIn: () -> Void
     let restore: () -> Void
     let openDashboard: () -> Void
+    let startWorkout: (Program.Workout) -> Void
 
     var body: some View {
         let now = Date()
@@ -87,11 +88,22 @@ struct MenuView: View {
             Divider()
 
             HStack {
-                Button("Start next snack now") { scheduler.startNow() }
-                    .disabled(scheduler.nextOpenSlot() == nil || scheduler.overlayVisible)
-                Button("Open dashboard") {
-                    openDashboard()
+                Menu("Start a workout") {
+                    ForEach(Program.workouts) { w in Button(w.title) { startWorkout(w) } }
                 }
+                .fixedSize()
+                Button("Next snack now") { scheduler.startNow() }
+                    .disabled(scheduler.nextOpenSlot() == nil || scheduler.overlayVisible)
+                Spacer()
+                Toggle(isOn: Binding(
+                    get: { store.settings.voiceEnabled },
+                    set: { on in store.updateSettings { $0.voiceEnabled = on }; if !on { Speech.shared.stop() } }
+                )) { Image(systemName: store.settings.voiceEnabled ? "speaker.wave.2.fill" : "speaker.slash.fill") }
+                .toggleStyle(.button)
+                .help(store.settings.voiceEnabled ? "Mute spoken cues" : "Turn spoken cues on")
+            }
+            HStack {
+                Button("Open dashboard") { openDashboard() }
                 Spacer()
                 Button("Quit") { NSApp.terminate(nil) }
             }

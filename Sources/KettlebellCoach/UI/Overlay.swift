@@ -93,15 +93,37 @@ struct MinimizeButton: View {
     let minimize: () -> Void
 
     var body: some View {
-        Button(action: minimize) {
-            Label("Minimize", systemImage: "arrow.down.right.and.arrow.up.left")
+        HStack(spacing: 10) {
+            MuteButton()
+            Button(action: minimize) {
+                Label("Minimize", systemImage: "arrow.down.right.and.arrow.up.left")
+                    .padding(.horizontal, 12).padding(.vertical, 7)
+                    .background(.white.opacity(0.12), in: Capsule())
+            }
+            .buttonStyle(.plain)
+            .keyboardShortcut("m", modifiers: .command)
+            .help("Hide this for \(Int(OverlayController.returnAfter / 60)) minutes. Bring it back any time from the menu bar.")
+        }
+        .foregroundStyle(.white)
+        .padding(20)
+    }
+}
+
+/// Turns spoken cues on or off (the same setting as Plan & settings › Voice). ⌘⇧M.
+struct MuteButton: View {
+    var body: some View {
+        let on = Store.current?.settings.voiceEnabled ?? true
+        Button {
+            Store.current?.updateSettings { $0.voiceEnabled.toggle() }
+            if on { Speech.shared.stop() }
+        } label: {
+            Label(on ? "Voice on" : "Muted", systemImage: on ? "speaker.wave.2.fill" : "speaker.slash.fill")
                 .padding(.horizontal, 12).padding(.vertical, 7)
-                .background(.white.opacity(0.12), in: Capsule())
+                .background(.white.opacity(on ? 0.12 : 0.25), in: Capsule())
         }
         .buttonStyle(.plain)
-        .foregroundStyle(.white)
-        .keyboardShortcut("m", modifiers: .command)
-        .help("Hide this for \(Int(OverlayController.returnAfter / 60)) minutes. Bring it back any time from the menu bar.")
-        .padding(20)
+        .keyboardShortcut("m", modifiers: [.command, .shift])
+        .help(on ? "Mute spoken cues" : "Turn spoken cues back on")
+        .accessibilityLabel(on ? "Mute voice" : "Unmute voice")
     }
 }

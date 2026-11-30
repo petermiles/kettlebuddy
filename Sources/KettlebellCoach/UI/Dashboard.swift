@@ -7,14 +7,17 @@ struct DashboardView: View {
     let store: Store
     let scheduler: Scheduler
     let startSlot: (Slot) -> Void
+    let startWorkout: (Program.Workout) -> Void
     let updateCheckIn: () -> Void
     @State private var tab: Tab
 
     /// `initialTab` picks the tab the window opens on (the Settings… menu item uses it); without it, `--tab N` or Today.
-    init(store: Store, scheduler: Scheduler, startSlot: @escaping (Slot) -> Void, updateCheckIn: @escaping () -> Void, initialTab: Tab? = nil) {
+    init(store: Store, scheduler: Scheduler, startSlot: @escaping (Slot) -> Void, startWorkout: @escaping (Program.Workout) -> Void,
+         updateCheckIn: @escaping () -> Void, initialTab: Tab? = nil) {
         self.store = store
         self.scheduler = scheduler
         self.startSlot = startSlot
+        self.startWorkout = startWorkout
         self.updateCheckIn = updateCheckIn
         _tab = State(initialValue: initialTab ?? Self.debugTab ?? .today)
     }
@@ -26,14 +29,18 @@ struct DashboardView: View {
         return Tab.allCases[n]
     }
 
-    enum Tab: String, CaseIterable { case today = "Today", progress = "Progress", settings = "Plan & settings", library = "Exercises" }
+    enum Tab: String, CaseIterable {
+        case today = "Today", progress = "Progress", history = "History", settings = "Plan & settings", library = "Exercises"
+    }
 
     var body: some View {
         TabView(selection: $tab) {
-            TodayTab(store: store, scheduler: scheduler, startSlot: startSlot, updateCheckIn: updateCheckIn)
+            TodayTab(store: store, scheduler: scheduler, startSlot: startSlot, startWorkout: startWorkout, updateCheckIn: updateCheckIn)
                 .tabItem { Text(Tab.today.rawValue) }.tag(Tab.today)
             ProgressTab(store: store)
                 .tabItem { Text(Tab.progress.rawValue) }.tag(Tab.progress)
+            HistoryTab(store: store)
+                .tabItem { Text(Tab.history.rawValue) }.tag(Tab.history)
             SettingsTab(store: store)
                 .tabItem { Text(Tab.settings.rawValue) }.tag(Tab.settings)
             LibraryView(store: store)
@@ -50,6 +57,7 @@ private struct TodayTab: View {
     let store: Store
     let scheduler: Scheduler
     let startSlot: (Slot) -> Void
+    let startWorkout: (Program.Workout) -> Void
     let updateCheckIn: () -> Void
     @State private var expanded: Set<Int> = []
 
@@ -78,13 +86,37 @@ private struct TodayTab: View {
                             Text(store.checkIn(for: now)?.summary ?? "No check-in yet today.")
                             Spacer()
                             Button(store.checkIn(for: now) == nil ? "Check in" : "Update check-in") { updateCheckIn() }
-                                .disabled(scheduler.overlayVisible)
                         }
                         ForEach(plan.notes, id: \.self) { Text("• \($0)").foregroundStyle(.orange) }
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
                 } label: { Text("How you're feeling") }
 
+                VStack(alignment: .leading, spacing: 10) {
+                    Text("Start a workout now").font(.headline)
+                    LazyVGrid(columns: [GridItem(.adaptive(minimum: 260), spacing: 12)], spacing: 12) {
+                        ForEach(Program.workouts) { w in
+                            Button { startWorkout(w) } label: {
+                                VStack(alignment: .leading, spacing: 4) {
+                                    HStack {
+                                        Text(w.title).font(.headline)
+                                        Spacer()
+                                        Image(systemName: "play.circle.fill").font(.title2).foregroundStyle(.orange)
+                                    }
+                                    Text(w.blurb).font(.callout).foregroundStyle(.secondary)
+                                        .fixedSize(horizontal: false, vertical: true)
+                                }
+                                .padding(12)
+                                .frame(maxWidth: .infinity, minHeight: 74, alignment: .topLeading)
+                                .background(.quaternary.opacity(0.6), in: RoundedRectangle(cornerRadius: 10))
+                                .contentShape(RoundedRectangle(cornerRadius: 10))
+                            }
+                            .buttonStyle(.plain)
+                        }
+                    }
+                }
+
+                Text("Today's snacks").font(.headline)
                 if plan.slots.isEmpty {
                     Text("No snacks today. Change your training days in Plan & settings.").foregroundStyle(.secondary)
                 }
@@ -99,9 +131,7 @@ private struct TodayTab: View {
                                     .background(.quaternary, in: Capsule())
                                 Spacer()
                                 status(record)
-                                if record == nil {
-                                    Button("Start now") { startSlot(slot) }.disabled(scheduler.overlayVisible)
-                                }
+                                Button(record == nil ? "Start now" : record?.status == .done ? "Redo" : "Do it now") { startSlot(slot) }
                                 Button { toggle(slot.index) } label: {
                                     Image(systemName: expanded.contains(slot.index) ? "chevron.up" : "chevron.down")
                                 }
@@ -120,9 +150,18 @@ private struct TodayTab: View {
                                 if let reason = record?.reason {
                                     Text("Skipped: \(reason)").foregroundStyle(.secondary).padding(.leading, 92)
                                 }
+                                if let rating = record?.rating {
+                                    Text("Felt: \(rating.label)").foregroundStyle(.secondary).padding(.leading, 92)
+                                }
                             }
                         }
                     }
+                }
+
+                let extras = store.records.filter { $0.day == day && $0.slot >= Store.extraSlotBase }
+                if !extras.isEmpty {
+                    Text("Extra sessions today").font(.headline)
+                    ForEach(extras) { r in HistoryRow(record: r) }
                 }
             }
             .padding(24)

@@ -15,6 +15,8 @@ struct SnackRecord: Codable, Identifiable {
     var rating: ExerciseProgress.Rating?
     var swingReps = 0
     var minutes = 0
+    /// What the snack contained, e.g. "Kettlebell deadlift · 2 × 6 reps @ 17.9 lb". Optional for older logs.
+    var items: [String]?
     let at: Date
 }
 
@@ -64,6 +66,7 @@ final class Store {
             save()
         }
         Program.settings = settings
+        Store.current = self
     }
 
     func updateSettings(_ change: (inout Settings) -> Void) {
@@ -123,14 +126,29 @@ final class Store {
         records.last { $0.day == day && $0.slot == slot }
     }
 
+    /// Slot indexes at or above this are extra sessions (redos, workouts started from the dashboard).
+    static let extraSlotBase = 100
+
+    /// The app's one store, for small controls (like the overlay's mute button) that aren't handed it.
+    private(set) static weak var current: Store?
+
+    /// Logs a snack. A slot that's already logged (a redo) or a negative index (a workout started by hand)
+    /// is stored as an extra session on its own index, so the schedule's record stays as it was.
     func log(_ status: SnackRecord.Status, slot: Slot, on date: Date, reason: String? = nil, rating: ExerciseProgress.Rating? = nil) {
         let day = Self.dayKey(date)
-        guard record(day: day, slot: slot.index) == nil else { return }
+        var index = slot.index
+        if index < 0 || record(day: day, slot: index) != nil {
+            guard status != .missed else { return }
+            index = Self.extraSlotBase + records.filter { $0.day == day && $0.slot >= Self.extraSlotBase }.count
+        }
         records.append(SnackRecord(
-            day: day, slot: slot.index, snackID: slot.snack.id, title: slot.snack.title, kind: slot.snack.kind,
+            day: day, slot: index, snackID: slot.snack.id, title: slot.snack.title, kind: slot.snack.kind,
             status: status, reason: reason, rating: rating,
             swingReps: status == .done ? slot.snack.swingReps : 0,
             minutes: status == .done ? slot.snack.minutes : 0,
+            items: slot.snack.items.map { item in
+                "\(item.exercise.name) · \(item.amountText)" + (item.weightIndex.map { " @ \(Kettlebell.label($0))" } ?? "")
+            },
             at: Date()
         ))
         if let rating, status == .done {
