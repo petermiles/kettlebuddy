@@ -4,6 +4,8 @@ A macOS menu bar app that gets you off your chair and swinging a kettlebell duri
 
 Every hour on weekdays (9 to 5 by default) it takes over the screen with a short "exercise snack": 2 to 5 minutes of kettlebell strength work, upper-back and neck mobility, leg mobility, or technique practice. You can start it, snooze it, minimize it for a couple of minutes or skip it with a reason, but you can't ignore it. It waits while your microphone or camera is in use and shows up after the call.
 
+**Watch the 53-second tour:** [media/kettlebell-buddy.mp4](media/kettlebell-buddy.mp4)
+
 ## Features
 
 - **Guided snacks:** set and rep counts readable from across the room, spoken cues, automatic countdowns, rest timers and a "how did that feel" rating at the end.
