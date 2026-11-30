@@ -24,6 +24,8 @@ private struct StoreFile: Codable {
     var progress: [String: ExerciseProgress]
     /// Optional so logs written before check-ins existed still load.
     var checkIns: [CheckIn]?
+    var settings: Settings?
+    var progressHistory: [ProgressEntry]?
 }
 
 /// Everything the app remembers, in ~/Library/Application Support/KettlebellCoach/log.json.
@@ -40,6 +42,8 @@ final class Store {
     private(set) var records: [SnackRecord]
     private(set) var progress: [String: ExerciseProgress]
     private(set) var checkIns: [CheckIn]
+    private(set) var settings: Settings
+    private(set) var progressHistory: [ProgressEntry]
 
     init() {
         if let data = try? Data(contentsOf: Self.file),
@@ -48,13 +52,36 @@ final class Store {
             records = saved.records
             progress = saved.progress
             checkIns = saved.checkIns ?? []
+            settings = saved.settings ?? Settings()
+            progressHistory = saved.progressHistory ?? []
         } else {
             startDate = Date()
             records = []
             progress = [:]
             checkIns = []
+            settings = Settings()
+            progressHistory = []
             save()
         }
+        Program.settings = settings
+    }
+
+    func updateSettings(_ change: (inout Settings) -> Void) {
+        change(&settings)
+        settings.endHour = max(settings.endHour, settings.startHour + 1)
+        Program.settings = settings
+        save()
+    }
+
+    /// Set an exercise's weight and reps by hand (dashboard).
+    func setProgress(_ exerciseID: String, weightIndex: Int, reps: Int) {
+        var p = progress[exerciseID] ?? ExerciseProgress(for: Library.exercise(exerciseID))
+        p.weightIndex = min(max(weightIndex, 0), Kettlebell.maxIndex)
+        p.reps = max(reps, 1)
+        p.easyStreak = 0
+        progress[exerciseID] = p
+        progressHistory.append(ProgressEntry(date: Date(), exerciseID: exerciseID, weightIndex: p.weightIndex, reps: p.reps))
+        save()
     }
 
     static func dayKey(_ date: Date) -> String {
@@ -77,7 +104,7 @@ final class Store {
     func plan(for date: Date) -> Program.DayPlan {
         let cal = Calendar.current
         var prev = cal.date(byAdding: .day, value: -1, to: date)!
-        while !Program.isTrainingDay(prev) { prev = cal.date(byAdding: .day, value: -1, to: prev)! }
+        for _ in 0..<7 where !Program.isTrainingDay(prev) { prev = cal.date(byAdding: .day, value: -1, to: prev)! }
         let prevKey = Self.dayKey(prev)
         let today = Self.dayKey(date)
         return Program.plan(
@@ -110,6 +137,10 @@ final class Store {
             for item in slot.snack.items where item.exercise.kind == .bell {
                 var p = progress[item.exerciseID] ?? ExerciseProgress(for: item.exercise)
                 p.apply(rating, exercise: item.exercise)
+                let old = progress[item.exerciseID] ?? ExerciseProgress(for: item.exercise)
+                if (p.weightIndex, p.reps) != (old.weightIndex, old.reps) {
+                    progressHistory.append(ProgressEntry(date: Date(), exerciseID: item.exerciseID, weightIndex: p.weightIndex, reps: p.reps))
+                }
                 progress[item.exerciseID] = p
             }
         }
@@ -171,7 +202,10 @@ final class Store {
     private func save() {
         do {
             try FileManager.default.createDirectory(at: Self.directory, withIntermediateDirectories: true)
-            let data = try Self.encoder.encode(StoreFile(startDate: startDate, records: records, progress: progress, checkIns: checkIns))
+            let data = try Self.encoder.encode(StoreFile(
+                startDate: startDate, records: records, progress: progress, checkIns: checkIns,
+                settings: settings, progressHistory: progressHistory
+            ))
             try data.write(to: Self.file, options: .atomic)
         } catch {
             NSLog("KettlebellCoach: failed to save log: \(error)")

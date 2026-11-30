@@ -59,14 +59,12 @@ struct Slot: Identifiable {
 
 /// Builds each weekday's snacks from the program week and your progression.
 enum Program {
-    static let firstHour = 9
-    static let lastHour = 16 // last snack starts at 4 PM; the day ends at 5
-    static let mobilityOnlyWeekday = 4 // Wednesday (Calendar weekday: 1 = Sunday)
+    /// Your settings (hours, days, exclusions). The store sets this on load and whenever you change them.
+    static var settings = Settings()
     static let fundamentalsWeeks = 2
 
     static func isTrainingDay(_ date: Date, calendar: Calendar = .current) -> Bool {
-        let weekday = calendar.component(.weekday, from: date)
-        return weekday != 1 && weekday != 7
+        settings.trainingDays.contains(calendar.component(.weekday, from: date))
     }
 
     static func programWeek(start: Date, on date: Date, calendar: Calendar = .current) -> Int {
@@ -93,20 +91,46 @@ enum Program {
         guard isTrainingDay(date, calendar: calendar) else { return DayPlan(slots: [], notes: []) }
         let week = programWeek(start: start, on: date, calendar: calendar)
         let swingsUnlocked = week > fundamentalsWeeks
-        let mobilityOnly = calendar.component(.weekday, from: date) == mobilityOnlyWeekday
+        let mobilityOnly = calendar.component(.weekday, from: date) == settings.mobilityOnlyWeekday
 
-        let kinds: [String] = mobilityOnly
-            ? ["M1", "M2", "M3", "M1", "M2", "M3", "M1", "M2"]
-            : ["M1", "SA", "K1", "M2", "SB", "K2", "M3", "SC"]
+        let pattern = mobilityOnly ? ["M1", "M2", "M3"] : ["M1", "SA", "K1", "M2", "SB", "K2", "M3", "SC"]
+        let kinds = (0..<settings.slotsPerDay).map { pattern[$0 % pattern.count] }
 
         let day = max(calendar.dateComponents([.day], from: calendar.startOfDay(for: start), to: calendar.startOfDay(for: date)).day ?? 0, 0)
         var snacks = kinds.enumerated().map { i, code in
             snack(code, swings: swingsUnlocked, progress: progress, rotation: day * kinds.count + i)
         }
         let notes = Tailor.apply(&snacks, checkIn: checkIn, history: history, yesterday: yesterday, seed: day)
+        removeExcluded(&snacks)
         if swingsUnlocked { capSwings(&snacks, cap: swingCap(week: week)) }
 
-        return DayPlan(slots: snacks.enumerated().map { i, s in Slot(index: i, hour: firstHour + i, snack: s) }, notes: notes)
+        return DayPlan(slots: snacks.enumerated().map { i, s in Slot(index: i, hour: settings.startHour + i, snack: s) }, notes: notes)
+    }
+
+    /// Drops exercises you've turned off. Leg mobility picks another allowed move; a snack left empty becomes mobility.
+    private static func removeExcluded(_ snacks: inout [Snack]) {
+        let off = settings.excluded
+        guard !off.isEmpty else { return }
+        let lowerAllowed = lowerBodyPool.filter { !off.contains($0.exerciseID) }
+        let mobilityAllowed = [Library.chinTuck, Library.scapSqueeze, Library.wallAngel, Library.catCow]
+            .filter { !off.contains($0.id) }.map { mobility($0) }
+        for s in snacks.indices {
+            var items: [SnackItem] = []
+            for item in snacks[s].items {
+                if !off.contains(item.exerciseID) {
+                    items.append(item)
+                } else if lowerBodyPool.contains(where: { $0.exerciseID == item.exerciseID }),
+                          let swap = lowerAllowed.first(where: { c in !items.contains { $0.exerciseID == c.exerciseID } }) {
+                    items.append(swap)
+                }
+            }
+            if items.isEmpty {
+                items = Array((mobilityAllowed + lowerAllowed).prefix(3))
+                snacks[s] = Snack(id: snacks[s].id, title: "Mobility", kind: .mobility, items: items)
+            } else {
+                snacks[s].items = items
+            }
+        }
     }
 
     static func item(_ e: Exercise, sets: Int, progress: [String: ExerciseProgress], perSide: Bool = false, rest: Int = 45, seconds: Bool = false) -> SnackItem {

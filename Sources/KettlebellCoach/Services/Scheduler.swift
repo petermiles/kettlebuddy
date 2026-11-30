@@ -82,6 +82,12 @@ final class Scheduler {
         show(slot)
     }
 
+    /// Opens a specific snack from the dashboard.
+    func start(_ slot: Slot) {
+        guard !overlayVisible else { return }
+        show(slot)
+    }
+
     func dismissed() {
         presentedSlot = nil
     }

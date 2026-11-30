@@ -5,11 +5,22 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     let store = Store()
     lazy var scheduler = Scheduler(store: store)
     private let overlay = OverlayController()
+    private var debugWindow: NSWindow?
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         NSApp.setActivationPolicy(.accessory)
         scheduler.present = { [weak self] slot in self?.present(slot) }
         overlay.onMinimizedChange = { [weak self] minimized in self?.scheduler.minimized = minimized }
+        if CommandLine.arguments.contains("--dashboard") {
+            // Debug: open the dashboard in a plain window (no scheduler).
+            let w = NSWindow(contentRect: NSRect(x: 80, y: 80, width: 1200, height: 860), styleMask: [.titled, .closable, .resizable], backing: .buffered, defer: false)
+            w.title = "Kettlebell Coach"
+            w.contentView = NSHostingView(rootView: DashboardView(store: store, scheduler: scheduler, startSlot: { _ in }, updateCheckIn: {}))
+            w.makeKeyAndOrderFront(nil)
+            NSApp.activate(ignoringOtherApps: true)
+            debugWindow = w
+            return
+        }
 
         // Debug: `KettlebellCoach --snack SA` opens that snack now (SA/SB/SC strength, K1/K2 skill, M1-M3 mobility;
         // add --swings for the week-3+ versions, --windowed for a normal window, --exercise ID for one move,
@@ -75,6 +86,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
     }
 
+    func startSlot(_ slot: Slot) {
+        scheduler.start(slot)
+    }
+
     func restoreOverlay() {
         overlay.restore()
     }
@@ -103,10 +118,10 @@ struct KettlebellCoachApp: App {
         }
         .menuBarExtraStyle(.window)
 
-        Window("Exercise library", id: "library") {
-            LibraryView(store: delegate.store)
+        Window("Kettlebell Coach", id: "dashboard") {
+            DashboardView(store: delegate.store, scheduler: delegate.scheduler, startSlot: delegate.startSlot, updateCheckIn: delegate.updateCheckIn)
         }
-        .defaultSize(width: 1200, height: 760)
+        .defaultSize(width: 1200, height: 820)
     }
 }
 

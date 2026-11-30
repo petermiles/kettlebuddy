@@ -85,8 +85,8 @@ struct MenuView: View {
             HStack {
                 Button("Start next snack now") { scheduler.startNow() }
                     .disabled(scheduler.nextOpenSlot() == nil || scheduler.overlayVisible)
-                Button("Exercise library") {
-                    openWindow(id: "library")
+                Button("Open dashboard") {
+                    openWindow(id: "dashboard")
                     NSApp.activate(ignoringOtherApps: true)
                 }
                 Spacer()
