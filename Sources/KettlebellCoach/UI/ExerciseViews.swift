@@ -1,16 +1,26 @@
 import SwiftUI
 
-/// The 3D mannequin, or the short demo video, for one exercise.
+/// The 3D mannequin, start/end photos, or the short demo video, for one exercise.
 struct ExerciseVisual: View {
     let exercise: Exercise
-    @State private var mode = Mode.model
+    /// Debug: `--photos` opens on the photos view.
+    @State private var mode = CommandLine.arguments.contains("--photos") ? Mode.photos : Mode.model
     @State private var speed = 1.0
     @State private var paused = false
     @State private var phase = ""
 
-    enum Mode: String, CaseIterable { case model = "3D", video = "Video" }
+    enum Mode: String, CaseIterable { case model = "3D", photos = "Photos", video = "Video" }
 
     private var videoID: String? { Videos.youtubeID(for: exercise.id) }
+    private var modes: [Mode] {
+        Mode.allCases.filter {
+            switch $0 {
+            case .model: true
+            case .photos: Photos.datasetIDs[exercise.id] != nil
+            case .video: videoID != nil
+            }
+        }
+    }
 
     var body: some View {
         VStack(spacing: 8) {
@@ -26,6 +36,8 @@ struct ExerciseVisual: View {
                             .foregroundStyle(.white)
                             .padding(14)
                     }
+                case .photos:
+                    PhotoView(exerciseID: exercise.id)
                 case .video:
                     if let videoID {
                         VideoView(youtubeID: videoID)
@@ -36,13 +48,13 @@ struct ExerciseVisual: View {
 
             HStack {
                 Picker("View", selection: $mode) {
-                    ForEach(Mode.allCases, id: \.self) { Text($0.rawValue) }
+                    ForEach(modes, id: \.self) { Text($0.rawValue) }
                 }
                 .pickerStyle(.segmented)
                 .labelsHidden()
-                .frame(width: 120)
-                .disabled(videoID == nil)
-                .accessibilityLabel("Show 3D figure or video")
+                .frame(width: CGFloat(modes.count) * 62)
+                .opacity(modes.count > 1 ? 1 : 0)
+                .accessibilityLabel("Show 3D figure, photos or video")
 
                 Spacer()
                 switch mode {
@@ -60,6 +72,8 @@ struct ExerciseVisual: View {
                     .accessibilityLabel("Animation speed")
                     Button(paused ? "Play" : "Pause") { paused.toggle() }
                         .accessibilityLabel(paused ? "Play animation" : "Pause animation")
+                case .photos:
+                    Text("Photos: free-exercise-db").font(.system(size: 14)).foregroundStyle(Color.primary.opacity(0.7)).lineLimit(1)
                 case .video:
                     if let videoID {
                         Link("Open in browser", destination: Videos.watchURL(videoID))

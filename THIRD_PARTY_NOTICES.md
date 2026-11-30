@@ -26,3 +26,10 @@ LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 Demo videos are links to YouTube videos owned by their creators; nothing is downloaded or redistributed.
+
+free-exercise-db photos
+-----------------------
+
+The Photos view loads start/end exercise photos at runtime from
+https://github.com/yuhonas/free-exercise-db, released into the public domain under the Unlicense.
+No photos are bundled in this repository.
