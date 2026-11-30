@@ -154,7 +154,8 @@ final class MannequinRig {
         let legs = [(p.hipL, p.kneeL), (p.hipR, p.kneeR)]
         var reach: [(down: CGFloat, fwd: CGFloat)] = []
         for (i, (h, k)) in legs.enumerated() {
-            hip[i].eulerAngles = SCNVector3(-rad(h), 0, 0)
+            let s: Double = i == 0 ? 1 : -1
+            hip[i].eulerAngles = SCNVector3(-rad(h), 0, rad(s * p.legOut))
             knee[i].eulerAngles = SCNVector3(rad(k), 0, 0)
             ankle[i].eulerAngles = SCNVector3(rad(h - k), 0, 0)
             let down = Self.thigh * cos(rad(h)) + Self.shin * cos(rad(h - k))
@@ -204,6 +205,48 @@ final class MannequinRig {
         let down: simd_float3 = p.hang == .alongArm ? simd_normalize(grip - elbowPos) : simd_float3(0, -1, 0)
         bell.simdPosition = grip
         bell.simdOrientation = simd_quatf(from: simd_float3(0, -1, 0), to: down)
+        keepBellOutsideBody()
+    }
+
+    /// Body parts as capsules (segment between two joints plus a radius), in world space.
+    private func bodyCapsules() -> [(simd_float3, simd_float3, Float)] {
+        func w(_ n: SCNNode) -> simd_float3 { simd_float3(n.worldPosition) }
+        var caps: [(simd_float3, simd_float3, Float)] = [
+            (w(hip[0]), w(hip[1]), 0.12),              // pelvis
+            (w(spineLower), w(spineUpper), 0.13),      // belly
+            (w(spineUpper), w(neck), 0.16),            // chest
+            (w(neck), w(head), 0.11),                  // head
+        ]
+        for i in 0..<2 {
+            caps.append((w(hip[i]), w(knee[i]), 0.075))  // thigh
+            caps.append((w(knee[i]), w(ankle[i]), 0.06)) // shin
+        }
+        return caps
+    }
+
+    /// Moves the bell (never the body) so the ball doesn't sink into a body part or the floor.
+    private func keepBellOutsideBody() {
+        let ballRadius: Float = 0.095
+        let ballOffset = simd_float3(0, -0.13, 0)
+        var center = bell.simdPosition + bell.simdOrientation.act(ballOffset)
+        let start = center
+        let caps = bodyCapsules()
+        for _ in 0..<8 {
+            for (a, b, r) in caps {
+                let ab = b - a
+                let t = simd_clamp(simd_dot(center - a, ab) / max(simd_length_squared(ab), 1e-6), 0, 1)
+                let closest = a + ab * t
+                var d = center - closest
+                let minDist = r + ballRadius + 0.005
+                let dist = simd_length(d)
+                if dist < minDist {
+                    if dist < 1e-4 { d = simd_float3(0, 0, 1) } // dead centre: push forward
+                    center = closest + simd_normalize(d) * minDist
+                }
+            }
+            center.y = max(center.y, ballRadius)
+        }
+        bell.simdPosition += center - start
     }
 }
 

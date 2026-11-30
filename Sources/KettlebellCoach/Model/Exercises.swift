@@ -40,6 +40,7 @@ enum Library {
     private static let hinge = Pose.standing.with {
         $0.legs(hip: 25, knee: 32)
         $0.lean = 62
+        $0.legOut = 12
         $0.arms(fwd: 0, out: -9)
     }
 
@@ -105,7 +106,7 @@ enum Library {
         ],
         focus: [.glutes, .hamstrings, .core],
         motion: Motion(keyframes: [
-            Keyframe(pose: Pose.standing.with { $0.arms(fwd: 0, out: -9); $0.bell = .both }, hold: 0.6, move: 1.3, label: "Stand tall, glutes tight"),
+            Keyframe(pose: Pose.standing.with { $0.arms(fwd: 0, out: -9); $0.bell = .both; $0.legOut = 12 }, hold: 0.6, move: 1.3, label: "Stand tall, glutes tight"),
             Keyframe(pose: hinge.with { $0.bell = .both }, hold: 0.5, move: 1.1, label: "Hips back, flat back"),
         ]),
         startWeight: 2, repRange: 6...12, repStep: 2
@@ -136,12 +137,12 @@ enum Library {
         ],
         focus: [.quads, .glutes, .core],
         motion: Motion(keyframes: [
-            Keyframe(pose: Pose.standing.with { $0.arms(fwd: 20, out: -18, elbow: 130); $0.bell = .both }, hold: 0.6, move: 1.6, label: "Stand tall"),
+            Keyframe(pose: Pose.standing.with { $0.arms(fwd: 20, out: -18, elbow: 130); $0.bell = .both; $0.legOut = 12 }, hold: 0.6, move: 1.6, label: "Stand tall"),
             Keyframe(pose: Pose.standing.with {
                 $0.legs(hip: 90, knee: 112)
                 $0.lean = 30
                 $0.arms(fwd: 20, out: -18, elbow: 130)
-                $0.bell = .both
+                $0.bell = .both; $0.legOut = 12
             }, hold: 0.4, move: 1.2, label: "Sit between your heels"),
         ]),
         startWeight: 2, repRange: 5...10, repStep: 1
@@ -251,15 +252,15 @@ enum Library {
         focus: [.glutes, .hamstrings, .core],
         motion: Motion(keyframes: [
             Keyframe(pose: Pose.standing.with {
-                $0.legs(hip: 28, knee: 30)
-                $0.lean = 66
-                $0.arms(fwd: -38, out: -10)
-                $0.bell = .both; $0.hang = .alongArm
+                $0.legs(hip: 28, knee: 32)
+                $0.lean = 64
+                $0.arms(fwd: -28, out: -6)
+                $0.bell = .both; $0.hang = .alongArm; $0.legOut = 20
             }, hold: 0.05, move: 0.45, label: "Hike back"),
             Keyframe(pose: Pose.standing.with {
                 $0.lean = -2
                 $0.arms(fwd: 82, out: -10)
-                $0.bell = .both; $0.hang = .alongArm
+                $0.bell = .both; $0.hang = .alongArm; $0.legOut = 20
             }, hold: 0.15, move: 0.6, label: "Snap hips, bell floats"),
         ]),
         startWeight: 2, repRange: 8...15, repStep: 1

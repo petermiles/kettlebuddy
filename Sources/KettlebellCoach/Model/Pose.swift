@@ -34,6 +34,8 @@ struct Pose {
     var hang: BellHang = .hanging
     /// Half-kneeling: the right knee rests on the floor instead of the feet carrying the body.
     var kneel = false
+    /// Spreads both legs out to the side (degrees), for a wider stance.
+    var legOut = 4.0
 
     static let standing = Pose()
 
@@ -70,6 +72,7 @@ struct Pose {
         p.bell = a.bell == .none ? b.bell : a.bell
         p.hang = t < 0.5 ? a.hang : b.hang
         p.kneel = a.kneel
+        p.legOut = m(a.legOut, b.legOut)
         return p
     }
 }
