@@ -27,22 +27,22 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 let slot = Slot(index: 99, hour: Calendar.current.component(.hour, from: Date()), snack: snacks[0])
                 overlay.show(slot: slot, notes: notes, snoozesLeft: Scheduler.maxSnoozes) { [weak self] _ in self?.overlay.close() }
             }
-            if args.contains("--checkin") {
-                overlay.showCheckIn(day: Store.dayKey(Date()), existing: nil, recent: store.checkIns, finish: show)
-            } else {
-                // --pain lowerBack=2,thighs=3 [--energy low] [--nerve]: a scripted check-in.
-                if let p = args.firstIndex(of: "--pain"), p + 1 < args.count {
-                    var c = CheckIn(day: Store.dayKey(Date()))
-                    for pair in args[p + 1].split(separator: ",") {
-                        let kv = pair.split(separator: "=")
-                        if kv.count == 2 { c.pain[String(kv[0])] = Int(kv[1]) }
-                    }
-                    if let e = args.firstIndex(of: "--energy"), e + 1 < args.count { c.energy = Energy(rawValue: args[e + 1]) ?? .okay }
-                    c.nerve = args.contains("--nerve")
-                    show(c)
-                } else {
-                    show(nil)
+            // --pain lowerBack=2,thighs=3 [--energy low] [--nerve]: a scripted check-in.
+            var scripted: CheckIn?
+            if let p = args.firstIndex(of: "--pain"), p + 1 < args.count {
+                var c = CheckIn(day: Store.dayKey(Date()))
+                for pair in args[p + 1].split(separator: ",") {
+                    let kv = pair.split(separator: "=")
+                    if kv.count == 2 { c.pain[String(kv[0])] = Int(kv[1]) }
                 }
+                if let e = args.firstIndex(of: "--energy"), e + 1 < args.count { c.energy = Energy(rawValue: args[e + 1]) ?? .okay }
+                c.nerve = args.contains("--nerve")
+                scripted = c
+            }
+            if args.contains("--checkin") {
+                overlay.showCheckIn(day: Store.dayKey(Date()), existing: scripted, recent: store.checkIns, finish: show)
+            } else {
+                show(scripted)
             }
             return
         }

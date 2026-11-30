@@ -32,7 +32,7 @@ final class OverlayController {
         close()
         let main = NSScreen.main ?? NSScreen.screens[0]
         for screen in windowed ? [main] : NSScreen.screens {
-            let frame = windowed ? NSRect(x: 80, y: 80, width: 1500, height: 900) : screen.frame
+            let frame = windowed ? NSRect(x: 80, y: 80, width: 1500, height: 1150) : screen.frame
             let window = OverlayWindow(contentRect: frame, styleMask: windowed ? [.titled, .closable] : [.borderless], backing: .buffered, defer: false)
             window.setFrame(frame, display: true)
             window.title = "Kettlebell snack"

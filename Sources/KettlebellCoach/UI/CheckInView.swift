@@ -14,7 +14,6 @@ struct CheckInView: View {
         _checkIn = State(initialValue: existing ?? CheckIn(day: day))
     }
 
-    private let colors: [Color] = [.gray.opacity(0.35), .yellow, .orange, .red]
 
     var body: some View {
         ZStack {
@@ -34,27 +33,12 @@ struct CheckInView: View {
                     }
 
                     VStack(alignment: .leading, spacing: 10) {
-                        Text("Anything sore or painful?").font(.title3.bold())
-                        Text("Click an area to cycle: mild → moderate → severe → none.").foregroundStyle(.secondary)
-                        LazyVGrid(columns: Array(repeating: GridItem(.fixed(190), alignment: .leading), count: 3), alignment: .leading, spacing: 10) {
-                            ForEach(PainArea.allCases) { area in
-                                let level = checkIn.level(area)
-                                Button {
-                                    let next = (level + 1) % 4
-                                    checkIn.pain[area.rawValue] = next == 0 ? nil : next
-                                } label: {
-                                    VStack(alignment: .leading, spacing: 2) {
-                                        Text(area.label).font(.headline)
-                                        Text(CheckIn.levels[level]).font(.caption)
-                                    }
-                                    .frame(width: 170, alignment: .leading)
-                                    .padding(10)
-                                    .background(colors[level].opacity(level == 0 ? 1 : 0.85), in: RoundedRectangle(cornerRadius: 10))
-                                    .foregroundStyle(level == 0 ? .white : .black)
-                                }
-                                .buttonStyle(.plain)
-                            }
-                        }
+                        Text("Where does it hurt?").font(.title3.bold())
+                        BodyDiagram(checkIn: $checkIn)
+                        let marked = PainArea.allCases.filter { checkIn.level($0) > 0 }
+                        Text(marked.isEmpty ? "Nothing marked: no pain today." : marked.map { "\($0.label) (\(CheckIn.levels[checkIn.level($0)].lowercased()))" }.joined(separator: " · "))
+                            .font(.callout.bold())
+                            .foregroundStyle(marked.isEmpty ? .secondary : .primary)
                     }
 
                     Toggle("Sharp, shooting, numb or tingling pain anywhere", isOn: $checkIn.nerve)
