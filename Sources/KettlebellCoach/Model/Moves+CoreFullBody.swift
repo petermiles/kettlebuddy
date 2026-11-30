@@ -1,4 +1,5 @@
 import Foundation
+import simd
 
 /// Carries, core work and full-body moves.
 extension Library {
@@ -26,34 +27,347 @@ extension Library {
 
     // MARK: Helpers for these moves
 
-    /// One arm as (armFwd, armOut, armTwist, elbow).
-    private typealias CFArm = (Double, Double, Double, Double)
-
-    private static func cfArms(_ p: inout Pose, left l: CFArm, right r: CFArm) {
-        p.armFwdL = l.0; p.armOutL = l.1; p.armTwistL = l.2; p.elbowL = l.3
-        p.armFwdR = r.0; p.armOutR = r.1; p.armTwistR = r.2; p.elbowR = r.3
+    private static func cfRx(_ a: Double) -> simd_double3x3 {
+        let c = cos(a * .pi / 180), s = sin(a * .pi / 180)
+        return simd_double3x3(columns: (P3(1, 0, 0), P3(0, c, s), P3(0, -s, c)))
     }
 
-    /// A slow walk in place: tall, step with the left foot, step with the right. `hold` sets how the bell (and free arm) are carried.
-    private static func cfCarryMotion(tall: String, swingFreeArm: Bool, hold: (inout Pose) -> Void) -> Motion {
-        let stand = Pose.standing.with {
-            hold(&$0)
-            $0.legOut = 8
-        }
-        let stepLeft = stand.with {
-            $0.hipL = 24; $0.kneeL = 6; $0.hipR = -16; $0.kneeR = 12
-            if swingFreeArm { $0.armFwdL = -16 }
-        }
-        let stepRight = stand.with {
-            $0.hipR = 24; $0.kneeR = 6; $0.hipL = -16; $0.kneeL = 12
-            if swingFreeArm { $0.armFwdL = 16 }
+    private static func cfRy(_ a: Double) -> simd_double3x3 {
+        let c = cos(a * .pi / 180), s = sin(a * .pi / 180)
+        return simd_double3x3(columns: (P3(c, 0, -s), P3(0, 1, 0), P3(s, 0, c)))
+    }
+
+    private static func cfRz(_ a: Double) -> simd_double3x3 {
+        let c = cos(a * .pi / 180), s = sin(a * .pi / 180)
+        return simd_double3x3(columns: (P3(c, s, 0), P3(-s, c, 0), P3(0, 0, 1)))
+    }
+
+    /// A point given in the upper spine's own frame (x = figure's left, y = up the spine, z = out of the chest,
+    /// origin at the base of the chest), in the floor frame. Follows the rig's spine chain, so hands placed this
+    /// way travel with the torso (twist, lean, lying, tilting). Needs `pelvisAt`.
+    private static func cfOnTorso(_ p: Pose, _ local: P3) -> P3 {
+        let pelvis = p.pelvisAt ?? .zero
+        let rp = cfRx(p.bodyPitch) * cfRz(-p.bodyRoll)
+        let rl = rp * cfRx(p.lean / 2) * cfRy(p.twist / 2)
+        let ru = rl * cfRx(p.lean / 2 + p.curve) * cfRy(p.twist / 2)
+        let upper = pelvis + rp * P3(0, 0.08, 0) + rl * P3(0, 0.24, 0)
+        return upper + ru * local
+    }
+
+    private static func cfShoulder(_ p: Pose, left: Bool) -> P3 {
+        cfOnTorso(p, P3(left ? 0.19 : -0.19, 0.27, 0))
+    }
+
+    /// A circle of hand positions: angle 0 = in front, 90 = to the figure's left, 180 = behind, 270 = to its right.
+    private static func cfRing(_ centre: P3, radius: Double, angle: Double) -> P3 {
+        let a = angle * .pi / 180
+        return centre + P3(radius * sin(a), 0, radius * cos(a))
+    }
+
+    // MARK: Carries
+
+    /// A slow walk: stand, step with the left foot, weight over it, step with the right foot, weight over it.
+    /// The legs reach treadmill-style so the figure stays near the origin. `carry` places the hands for a pelvis
+    /// position; its last argument is how far the left foot is ahead (+0.17 = left foot forward, -0.17 = right).
+    private static func cfCarryMotion(tall: String, carry: @escaping (inout Pose, P3, Double) -> Void) -> Motion {
+        func step(left: Double, right: Double, liftL: Double = 0, liftR: Double = 0, y: Double, z: Double) -> Pose {
+            let pelvis = P3(0, y, z)
+            return Pose.standing.with {
+                $0.pelvisAt = pelvis
+                $0.footL = P3(0.12, liftL, left)
+                $0.footR = P3(-0.12, liftR, right)
+                $0.kneeDir = P3(0, 0, 1)
+                carry(&$0, pelvis, left)
+            }
         }
         return Motion(keyframes: [
-            Keyframe(pose: stand, hold: 0.5, move: 0.7, label: tall),
-            Keyframe(pose: stepLeft, hold: 0.1, move: 0.7, label: "Small step with the left foot"),
-            Keyframe(pose: stepRight, hold: 0.1, move: 0.7, label: "Small step with the right foot"),
+            Keyframe(pose: step(left: 0, right: 0, y: 0.92, z: 0), hold: 0.5, move: 0.5, label: tall),
+            Keyframe(pose: step(left: 0.17, right: -0.17, y: 0.90, z: 0.02), hold: 0.05, move: 0.5, label: "Small step with the left foot"),
+            Keyframe(pose: step(left: 0, right: 0, liftR: 0.1, y: 0.925, z: 0), hold: 0, move: 0.5, label: "Weight over the left foot"),
+            Keyframe(pose: step(left: -0.17, right: 0.17, y: 0.90, z: 0.02), hold: 0.05, move: 0.5, label: "Small step with the right foot"),
+            Keyframe(pose: step(left: 0, right: 0, liftL: 0.1, y: 0.925, z: 0), hold: 0, move: 0.5, label: "Weight over the right foot"),
         ])
     }
+
+    /// The free hand rests on the hip.
+    private static func cfHandOnHip(_ p: inout Pose, _ pelvis: P3) {
+        p.handL = pelvis + P3(0.22, 0.06, 0.0)
+        p.elbowDirL = P3(1, -0.2, -0.5)
+    }
+
+    private static let cfFarmerMotion = cfCarryMotion(tall: "Stand tall, shoulder down") { p, pelvis, stride in
+        p.bell = .right
+        p.handR = pelvis + P3(-0.29, -0.03, 0)
+        p.handL = pelvis + P3(0.26, -0.05, -0.4 * stride)
+    }
+
+    private static let cfRackMotion = cfCarryMotion(tall: "Elbow tucked, bell racked, stand tall") { p, pelvis, _ in
+        p.bell = .right
+        p.hang = .rack
+        p.handR = pelvis + P3(-0.12, 0.49, 0.17)
+        p.elbowDirR = P3(-0.1, -1, -0.1)
+        cfHandOnHip(&p, pelvis)
+    }
+
+    private static let cfOverheadMotion = cfCarryMotion(tall: "Arm locked out, ribs down") { p, pelvis, _ in
+        p.bell = .right
+        p.hang = .rack
+        p.handR = pelvis + P3(-0.18, 1.21, 0.02)
+        cfHandOnHip(&p, pelvis)
+    }
+
+    // MARK: Core
+
+    private static let cfHaloMotion = Motion(keyframes: {
+        let labels = [
+            "Bell at your chin", "Start around the left", "Past your left ear", "Around the back",
+            "Behind your head, ribs down", "Around the back", "Past your right ear", "Come back to your chin",
+        ]
+        return (0..<8).map { i in
+            let at = cfRing(P3(0, 1.74, 0), radius: 0.26, angle: Double(i) * 45)
+            let pose = Pose.standing.with {
+                $0.legOut = 8
+                $0.pelvisAt = P3(0, 0.92, 0)
+                $0.grip(at, width: 0.08)
+                $0.elbowDirL = P3(0.6, -1, 0)
+                $0.elbowDirR = P3(-0.6, -1, 0)
+                $0.bell = .both
+            }
+            return Keyframe(pose: pose, hold: i == 0 ? 0.4 : 0.05, move: 0.6, label: labels[i])
+        }
+    }())
+
+    private static let cfAroundMotion: Motion = {
+        let centre = P3(0, 1.0, 0)
+        let restL = P3(0.28, 0.9, 0), restR = P3(-0.28, 0.9, 0)
+        func around(_ angle: Double) -> P3 { cfRing(centre, radius: 0.3, angle: angle) }
+        /// `holder` carries the bell at `at`; the other hand is at `other`.
+        func key(_ bell: BellHold, at: P3, other: P3, _ label: String, hold: Double, move: Double) -> Keyframe {
+            let pose = Pose.standing.with {
+                $0.legOut = 8
+                $0.pelvisAt = P3(0, 0.92, 0)
+                $0.bell = bell
+                if bell == .right { $0.handR = at; $0.handL = other } else { $0.handL = at; $0.handR = other }
+                $0.elbowDirL = P3(0.3, -1, -0.4)
+                $0.elbowDirR = P3(-0.3, -1, -0.4)
+            }
+            return Keyframe(pose: pose, hold: hold, move: move, label: label)
+        }
+        let backP = around(180), frontP = around(0)
+        return Motion(keyframes: [
+            key(.right, at: around(270), other: restL, "Bell in your right hand", hold: 0.4, move: 0.5),
+            key(.right, at: around(225), other: P3(0.10, 1.0, -0.30), "Carry it behind your back", hold: 0, move: 0.5),
+            key(.right, at: backP + P3(-0.02, 0, 0), other: backP + P3(0.02, 0, 0), "Left hand meets it behind you", hold: 0.2, move: 0),
+            key(.left, at: backP + P3(0.02, 0, 0), other: backP + P3(-0.02, 0, 0), "Left hand takes it", hold: 0.1, move: 0.5),
+            key(.left, at: around(135), other: restR, "Carry it round to your left", hold: 0, move: 0.5),
+            key(.left, at: around(90), other: restR, "Bell at your left hip", hold: 0.3, move: 0.5),
+            key(.left, at: around(45), other: P3(-0.10, 1.0, 0.30), "Bring it across the front", hold: 0, move: 0.5),
+            key(.left, at: frontP + P3(0.02, 0, 0), other: frontP + P3(-0.02, 0, 0), "Right hand meets it in front", hold: 0.2, move: 0),
+            key(.right, at: frontP + P3(-0.02, 0, 0), other: frontP + P3(0.02, 0, 0), "Right hand takes it", hold: 0.1, move: 0.5),
+            key(.right, at: around(315), other: restL, "Carry it round to your right", hold: 0, move: 0.5),
+        ])
+    }()
+
+    private static let cfEightMotion: Motion = {
+        let waitL = P3(0.08, 0.50, -0.08), waitR = P3(-0.08, 0.50, -0.08)
+        let meet = P3(0, 0.48, -0.10)
+        func key(_ bell: BellHold, at: P3, other: P3, _ label: String, hold: Double = 0.1, move: Double = 0.55) -> Keyframe {
+            let pose = Pose.standing.with {
+                $0.pelvisAt = P3(0, 0.74, -0.40)
+                $0.lean = 68
+                $0.neck = -30
+                $0.footL = P3(0.30, 0, 0); $0.footR = P3(-0.30, 0, 0)
+                $0.bell = bell
+                if bell == .right { $0.handR = at; $0.handL = other } else { $0.handL = at; $0.handR = other }
+            }
+            return Keyframe(pose: pose, hold: hold, move: move, label: label)
+        }
+        return Motion(keyframes: [
+            key(.right, at: P3(-0.36, 0.52, 0.14), other: waitL, "Bell outside your right leg"),
+            key(.right, at: P3(-0.05, 0.55, 0.16), other: waitL, "Swing it between your legs"),
+            key(.right, at: meet + P3(-0.02, 0, 0), other: meet + P3(0.02, 0, 0), "Left hand takes it behind your legs", hold: 0.15, move: 0),
+            key(.left, at: meet + P3(0.02, 0, 0), other: meet + P3(-0.02, 0, 0), "Left hand has it", hold: 0.05),
+            key(.left, at: P3(0.28, 0.48, -0.14), other: waitR, "Circle around your left leg"),
+            key(.left, at: P3(0.36, 0.52, 0.14), other: waitR, "Bell outside your left leg"),
+            key(.left, at: P3(0.05, 0.55, 0.16), other: waitR, "Pass it between your legs again"),
+            key(.left, at: meet + P3(0.02, 0, 0), other: meet + P3(-0.02, 0, 0), "Right hand takes it behind your legs", hold: 0.15, move: 0),
+            key(.right, at: meet + P3(-0.02, 0, 0), other: meet + P3(0.02, 0, 0), "Right hand has it", hold: 0.05),
+            key(.right, at: P3(-0.28, 0.48, -0.14), other: waitL, "Circle around your right leg"),
+        ])
+    }()
+
+    /// Seated on the floor, knees up, heels down, leaning back, bell held out from the chest and turned with it.
+    private static func cfTwistPose(_ twist: Double) -> Pose {
+        var p = Pose.standing
+        p.pelvisAt = P3(0, 0.12, -0.05)
+        p.footL = P3(0.13, 0, 0.42); p.footR = P3(-0.13, 0, 0.42)
+        p.kneeDir = P3(0, 1, 0)
+        p.lean = -35
+        p.twist = twist
+        p.neck = 25
+        p.bell = .both
+        p.elbowDirL = P3(0.5, -1, 0); p.elbowDirR = P3(-0.5, -1, 0)
+        p.handL = cfOnTorso(p, P3(0.045, 0.0, 0.34))
+        p.handR = cfOnTorso(p, P3(-0.045, 0.0, 0.34))
+        return p
+    }
+
+    private static let cfTwistMotion = Motion(keyframes: [
+        Keyframe(pose: cfTwistPose(0), hold: 0.5, move: 1.0, label: "Lean back, bell at chest"),
+        Keyframe(pose: cfTwistPose(50), hold: 0.6, move: 1.2, label: "Turn to the left"),
+        Keyframe(pose: cfTwistPose(-50), hold: 0.6, move: 1.4, label: "Turn to the right"),
+    ])
+
+    /// High plank, face down: hands under the shoulders, body in one line down to the toes. The hands are placed
+    /// from the shoulders (`cfOnTorso`), `at` gives a hand's spot relative to its shoulder (x out, z along the body).
+    private static func cfPlankPose(bell: BellHold, left: P3, right: P3) -> Pose {
+        var p = Pose.standing
+        p.pelvisAt = P3(0, 0.46, -0.10)
+        p.bodyPitch = 74
+        p.footL = P3(0.12, 0.155, -0.90); p.footR = P3(-0.12, 0.155, -0.90)
+        p.bell = bell
+        p.handL = left
+        p.handR = right
+        return p
+    }
+
+    private static let cfPlankMotion: Motion = {
+        let base = cfPlankPose(bell: .none, left: .zero, right: .zero)
+        let shZ = cfShoulder(base, left: true).z
+        let rest = shZ + 0.02
+        let pL = P3(0.21, 0.10, rest), pR = P3(-0.21, 0.10, rest)
+        let supL = P3(0.23, 0.05, shZ), supR = P3(-0.23, 0.05, shZ)
+        func key(_ bell: BellHold, left: P3, right: P3, _ label: String, hold: Double, move: Double) -> Keyframe {
+            Keyframe(pose: cfPlankPose(bell: bell, left: left, right: right), hold: hold, move: move, label: label)
+        }
+        return Motion(keyframes: [
+            key(.left, left: pL, right: supR, "Plank, bell by your left hand", hold: 0.6, move: 1.0),
+            key(.right, left: supL + P3(0, 0, 0.04), right: pL + P3(-0.04, 0, 0), "Right hand reaches under, takes the bell", hold: 0.4, move: 1.2),
+            key(.right, left: supL, right: pR, "Drag it across, hips still", hold: 0.6, move: 1.0),
+            key(.left, left: pR + P3(0.04, 0, 0), right: supR + P3(0, 0, 0.04), "Left hand reaches under, takes the bell", hold: 0.4, move: 1.2),
+        ])
+    }()
+
+    /// Lying on your back, arms straight up holding the bell; `foot` is the floor point under each ankle.
+    private static func cfDeadBugPose(left: P3, right: P3) -> Pose {
+        var p = Pose.standing
+        p.pelvisAt = P3(0, 0.14, -0.10)
+        p.bodyPitch = -90
+        p.footL = left; p.footR = right
+        p.kneeDir = P3(0, 1, 0)
+        p.bell = .both
+        let centre = (cfShoulder(p, left: true) + cfShoulder(p, left: false)) / 2 + P3(0, 0.62, 0.02)
+        p.grip(centre, width: 0.09)
+        return p
+    }
+
+    private static let cfDeadBugMotion: Motion = {
+        // Tabletop: knees over hips, shins level. Extended: leg straight, heel hovering above the floor.
+        let up = (l: P3(0.10, 0.51, 0.33), r: P3(-0.10, 0.51, 0.33))
+        let out = (l: P3(0.10, 0.17, 0.75), r: P3(-0.10, 0.17, 0.75))
+        return Motion(keyframes: [
+            Keyframe(pose: cfDeadBugPose(left: up.l, right: up.r), hold: 0.6, move: 1.0, label: "Knees over hips, bell up"),
+            Keyframe(pose: cfDeadBugPose(left: up.l, right: out.r), hold: 0.6, move: 1.6, label: "Right leg lowers, back flat"),
+            Keyframe(pose: cfDeadBugPose(left: up.l, right: up.r), hold: 0.6, move: 1.6, label: "Knees over hips again"),
+            Keyframe(pose: cfDeadBugPose(left: out.l, right: up.r), hold: 0.6, move: 1.6, label: "Left leg lowers, back flat"),
+        ])
+    }()
+
+    // MARK: Full body
+
+    /// One point of the Turkish get-up with the bell in the left hand. The left arm stays straight up from the
+    /// shoulder, the eyes on the bell; `post` places the right hand from the right shoulder (nil: free arm).
+    private static func cfGetUpPose(pelvis: P3, pitch: Double, neck: Double, footL: P3, footR: P3,
+                                    kneeDir: P3 = P3(0, 1, 0), post: P3?, elbowDir: P3? = nil) -> Pose {
+        var p = Pose.standing
+        p.pelvisAt = pelvis
+        p.bodyPitch = pitch
+        p.neck = neck
+        p.footL = footL; p.footR = footR
+        p.kneeDir = kneeDir
+        p.bell = .left
+        p.hang = .rack
+        p.handL = cfShoulder(p, left: true) + P3(0, 0.63, 0)
+        p.handR = post
+        p.elbowDirR = elbowDir
+        return p
+    }
+
+    private static let cfGetUpFootL = P3(0.14, 0, 0)
+
+    private static let cfGetUpPoses: [Pose] = {
+        func shoulderR(_ pelvis: P3, _ pitch: Double) -> P3 {
+            cfShoulder(Pose.standing.with { $0.pelvisAt = pelvis; $0.bodyPitch = pitch }, left: false)
+        }
+        let lieP = P3(0, 0.13, -0.45)
+        let lie = cfGetUpPose(pelvis: lieP, pitch: -90, neck: 0, footL: cfGetUpFootL, footR: P3(-0.58, 0, 0.25),
+                              post: { let s = shoulderR(lieP, -90); return P3(s.x - 0.45, 0.05, s.z + 0.42) }())
+        let elbow = cfGetUpPose(pelvis: lieP, pitch: -50, neck: -25, footL: cfGetUpFootL, footR: P3(-0.58, 0, 0.25),
+                                post: { let s = shoulderR(lieP, -50); return P3(s.x - 0.20, 0.05, s.z + 0.15) }(),
+                                elbowDir: P3(0, -1, 0))
+        let postP = P3(0, 0.13, -0.40)
+        let post = cfGetUpPose(pelvis: postP, pitch: -30, neck: -35, footL: cfGetUpFootL, footR: P3(-0.58, 0, 0.25),
+                               post: { let s = shoulderR(postP, -30); return P3(s.x - 0.16, 0.05, s.z + 0.10) }())
+        let bridgeP = P3(0, 0.33, -0.18)
+        let bridge = cfGetUpPose(pelvis: bridgeP, pitch: -62, neck: -20, footL: cfGetUpFootL, footR: P3(-0.20, 0, 0.50),
+                                 post: P3(-0.34, 0.05, -0.58))
+        // Hips right down, the right leg sweeping through under the body.
+        let sweep = cfGetUpPose(pelvis: P3(0, 0.12, -0.32), pitch: -10, neck: -35, footL: cfGetUpFootL, footR: P3(-0.14, 0.05, -0.55),
+                                kneeDir: P3(0, 1, 0.2), post: P3(-0.31, 0.06, -0.42))
+        // Right leg trailing straight back, chest turning over the posted hand.
+        let rise = cfGetUpPose(pelvis: P3(0, 0.12, -0.36), pitch: 25, neck: -45, footL: cfGetUpFootL, footR: P3(-0.14, 0, -1.22),
+                               post: P3(-0.31, 0.06, -0.10))
+        let tripod = cfGetUpPose(pelvis: P3(0, 0.26, -0.38), pitch: 62, neck: -55, footL: cfGetUpFootL, footR: P3(-0.14, 0, -1.18),
+                                 kneeDir: P3(0, -0.3, 1), post: P3(-0.34, 0.05, 0.12))
+        let kneel = cfGetUpPose(pelvis: P3(0, 0.55, -0.22), pitch: 0, neck: -45, footL: cfGetUpFootL, footR: P3(-0.14, 0, -0.66),
+                                kneeDir: P3(0, -0.3, 1), post: P3(-0.30, 0.80, -0.05))
+        let stand = cfGetUpPose(pelvis: P3(0, 0.92, 0), pitch: 0, neck: -45, footL: P3(0.12, 0, 0), footR: P3(-0.12, 0, 0),
+                                kneeDir: P3(0, 0, 1), post: P3(-0.28, 0.86, 0))
+        return [lie, elbow, post, bridge, sweep, rise, tripod, kneel, stand]
+    }()
+
+    // MARK: Windmill
+
+    private static func cfWindmillPose(pelvis: P3, roll: Double, lean: Double, twist: Double, hand: P3) -> Pose {
+        var p = Pose.standing
+        p.pelvisAt = pelvis
+        p.bodyRoll = roll
+        p.lean = lean
+        p.twist = twist
+        p.neck = -35
+        p.footL = P3(0.30, 0, 0); p.footR = P3(-0.30, 0, 0)
+        p.kneeDir = P3(0, 0, 1)
+        p.bell = .left
+        p.hang = .rack
+        p.handL = cfShoulder(p, left: true) + P3(0, 0.63, 0)
+        p.handR = hand
+        return p
+    }
+
+    private static let cfWindmillStand = cfWindmillPose(pelvis: P3(0, 0.90, 0), roll: 0, lean: 0, twist: 0, hand: P3(-0.22, 0.96, 0.03))
+    private static let cfWindmillBend = cfWindmillPose(pelvis: P3(0.16, 0.80, -0.10), roll: -70, lean: 35, twist: 25, hand: P3(-0.26, 0.30, 0.12))
+
+    // MARK: Thruster
+
+    /// Goblet squat to press: the bell is held at the chest (in the torso's frame) or overhead.
+    private static func cfThrusterPose(pelvis: P3, lean: Double, pressed: Bool) -> Pose {
+        var p = Pose.standing
+        p.legOut = 12
+        p.pelvisAt = pelvis
+        p.lean = lean
+        p.bell = .both
+        p.elbowDirL = P3(0.4, -1, 0); p.elbowDirR = P3(-0.4, -1, 0)
+        if pressed {
+            let top = (cfShoulder(p, left: true) + cfShoulder(p, left: false)) / 2 + P3(0, 0.60, 0.04)
+            p.grip(top, width: 0.12)
+            p.elbowDirL = P3(1, 0, 0); p.elbowDirR = P3(-1, 0, 0)
+        } else {
+            p.handL = cfOnTorso(p, P3(0.045, 0.20, 0.22))
+            p.handR = cfOnTorso(p, P3(-0.045, 0.20, 0.22))
+        }
+        return p
+    }
+
 
     // MARK: Carries
 
@@ -84,10 +398,7 @@ extension Library {
             "Never drop the bell from your hand. Lower it to the floor with control.",
         ],
         focus: [.core, .shoulders, .arms],
-        motion: cfCarryMotion(tall: "Stand tall, shoulder down", swingFreeArm: true) {
-            $0.bell = .right
-            $0.armOutR = 8
-        },
+        motion: cfFarmerMotion,
         startWeight: 3, repRange: 20...45, repStep: 5,
         category: .carry, level: .beginner,
         primary: [.forearms, .traps, .obliques],
@@ -121,11 +432,7 @@ extension Library {
             "If the bell bruises your forearm, wear long sleeves or roll a towel around the handle.",
         ],
         focus: [.core, .upperBack],
-        motion: cfCarryMotion(tall: "Elbow tucked, bell racked, stand tall", swingFreeArm: false) {
-            $0.bell = .right
-            $0.armFwdR = 10; $0.armOutR = 0; $0.armTwistR = -30; $0.elbowR = 140
-            $0.armFwdL = -8; $0.armOutL = 28; $0.armTwistL = -45; $0.elbowL = 75
-        },
+        motion: cfRackMotion,
         startWeight: 2, repRange: 20...40, repStep: 5,
         category: .carry, level: .beginner,
         primary: [.abs, .obliques, .upperBack],
@@ -159,11 +466,7 @@ extension Library {
             "Stop if you feel a pinch in the shoulder or tingling in the arm.",
         ],
         focus: [.shoulders, .core],
-        motion: cfCarryMotion(tall: "Arm locked out, ribs down", swingFreeArm: false) {
-            $0.bell = .right
-            $0.armFwdR = 178; $0.armOutR = 2; $0.elbowR = 2
-            $0.armFwdL = -8; $0.armOutL = 28; $0.armTwistL = -45; $0.elbowL = 75
-        },
+        motion: cfOverheadMotion,
         startWeight: 1, repRange: 15...30, repStep: 5,
         category: .carry, level: .intermediate,
         primary: [.frontDelts, .traps, .obliques],
@@ -172,27 +475,6 @@ extension Library {
     )
 
     // MARK: Core
-
-    /// Both arms for one point of the halo.
-    private static func cfHaloPose(_ l: CFArm, _ r: CFArm) -> Pose {
-        Pose.standing.with {
-            cfArms(&$0, left: l, right: r)
-            $0.bell = .both
-            $0.legOut = 8
-        }
-    }
-
-    /// Left arm at eight points around the head: chin, left front, left ear, left back, behind, right back, right ear, right front.
-    /// The right arm at point `i` is the left arm at point `8 - i`, mirrored.
-    private static let cfHaloArm: [CFArm] = [
-        (90, 20, -60, 120), (80, 60, -45, 130), (80, 100, -30, 150), (-70, 50, -150, 150),
-        (-70, 10, -135, 130), (-60, -30, -120, 110), (110, -30, -75, 100), (100, 0, -75, 110),
-    ]
-
-    private static let cfHaloLabels = [
-        "Bell at your chin", "Start around the left", "Past your left ear", "Around the back",
-        "Behind your head, ribs down", "Around the back", "Past your right ear", "Come back to your chin",
-    ]
 
     static let halo = Exercise(
         id: "kb_halo",
@@ -220,29 +502,13 @@ extension Library {
             "Stop if you feel a pinch at the front of your shoulder.",
         ],
         focus: [.shoulders, .upperBack],
-        motion: Motion(keyframes: (0..<8).map { i in
-            Keyframe(
-                pose: Library.cfHaloPose(Library.cfHaloArm[i], Library.cfHaloArm[(8 - i) % 8]),
-                hold: i == 0 ? 0.4 : 0.05,
-                move: 0.6,
-                label: Library.cfHaloLabels[i]
-            )
-        }),
+        motion: cfHaloMotion,
         startWeight: 1, repRange: 6...10, repStep: 2,
         category: .core, level: .beginner,
         primary: [.frontDelts, .rearDelts, .traps],
         secondary: [.upperBack, .triceps, .abs],
         introWeek: 3
     )
-
-    /// Standing, both arms in the same shape, bell in the hand named by `bell`.
-    private static func cfPassPose(_ arm: CFArm, bell: BellHold) -> Pose {
-        Pose.standing.with {
-            cfArms(&$0, left: arm, right: arm)
-            $0.bell = bell
-            $0.legOut = 8
-        }
-    }
 
     static let aroundTheBody = Exercise(
         id: "around_the_body",
@@ -270,34 +536,13 @@ extension Library {
             "If the bell slips, step away and let it land. Don't try to catch it.",
         ],
         focus: [.core, .arms],
-        motion: Motion(keyframes: [
-            Keyframe(pose: cfPassPose((10, 10, -165, 20), bell: .right), hold: 0.4, move: 0.9, label: "Bell in your right hand"),
-            Keyframe(pose: cfPassPose((0, -10, -165, 40), bell: .left), hold: 0.3, move: 0.9, label: "Pass it behind your back"),
-            Keyframe(pose: cfPassPose((10, 10, -165, 20), bell: .left), hold: 0.4, move: 0.9, label: "Left hand takes it"),
-            Keyframe(pose: cfPassPose((40, -10, -165, 30), bell: .right), hold: 0.3, move: 0.9, label: "Pass it in front of you"),
-        ]),
+        motion: cfAroundMotion,
         startWeight: 2, repRange: 6...12, repStep: 2,
         category: .core, level: .beginner,
         primary: [.abs, .obliques],
         secondary: [.forearms, .frontDelts, .rearDelts, .glutes],
         introWeek: 2
     )
-
-    /// Hinged stance for the figure 8. Each argument is the arm shape for that hand.
-    private static func cfEightPose(left l: CFArm, right r: CFArm, bell: BellHold) -> Pose {
-        Pose.standing.with {
-            $0.legs(hip: 50, knee: 62)
-            $0.lean = 50
-            $0.legOut = 16
-            $0.neck = -30
-            cfArms(&$0, left: l, right: r)
-            $0.bell = bell
-        }
-    }
-
-    private static let cfEightOutside: CFArm = (5, 10, 0, 4)
-    private static let cfEightFront: CFArm = (0, -15, 0, 5)
-    private static let cfEightBehind: CFArm = (-20, -15, 0, 5)
 
     static let figureEight = Exercise(
         id: "figure_8",
@@ -326,31 +571,13 @@ extension Library {
             "Clear the floor around you in case you need to set the bell down quickly.",
         ],
         focus: [.glutes, .hamstrings, .core],
-        motion: Motion(keyframes: [
-            Keyframe(pose: cfEightPose(left: cfEightBehind, right: cfEightOutside, bell: .right), hold: 0.2, move: 0.9, label: "Bell outside your right leg"),
-            Keyframe(pose: cfEightPose(left: cfEightBehind, right: cfEightFront, bell: .left), hold: 0.2, move: 0.9, label: "Pass it between your legs"),
-            Keyframe(pose: cfEightPose(left: cfEightOutside, right: cfEightBehind, bell: .left), hold: 0.2, move: 0.9, label: "Circle outside your left leg"),
-            Keyframe(pose: cfEightPose(left: cfEightFront, right: cfEightBehind, bell: .right), hold: 0.2, move: 0.9, label: "Pass it between your legs again"),
-        ]),
+        motion: cfEightMotion,
         startWeight: 2, repRange: 6...12, repStep: 2,
         category: .core, level: .beginner,
         primary: [.glutes, .hamstrings, .obliques],
         secondary: [.abs, .lowerBack, .forearms, .quads],
         introWeek: 4
     )
-
-    /// Sitting on the floor, knees up, leaning back, bell at the chest.
-    private static func cfTwistPose(_ twist: Double) -> Pose {
-        Pose.standing.with {
-            $0.hipHeight = 0.11
-            $0.legs(hip: 150, knee: 135)
-            $0.legOut = 8
-            $0.lean = -30
-            $0.twist = twist
-            cfArms(&$0, left: (35, 10, -60, 140), right: (35, 10, -60, 140))
-            $0.bell = .both
-        }
-    }
 
     static let russianTwist = Exercise(
         id: "russian_twist",
@@ -379,25 +606,13 @@ extension Library {
             "Use a mat if the floor is hard.",
         ],
         focus: [.core],
-        motion: Motion(keyframes: [
-            Keyframe(pose: cfTwistPose(0), hold: 0.5, move: 1.0, label: "Lean back, bell at chest"),
-            Keyframe(pose: cfTwistPose(45), hold: 0.6, move: 1.2, label: "Turn to the left"),
-            Keyframe(pose: cfTwistPose(-45), hold: 0.6, move: 1.4, label: "Turn to the right"),
-        ]),
+        motion: cfTwistMotion,
         startWeight: 1, repRange: 10...20, repStep: 2,
         category: .core, level: .beginner,
         primary: [.obliques, .abs],
         secondary: [.lowerBack, .forearms],
         introWeek: 4
     )
-
-    /// High plank: hands under shoulders, straight body, toes on the floor.
-    private static let cfPlank = Pose.standing.with {
-        $0.bodyPitch = 75
-        $0.hipHeight = 0.407
-        $0.legOut = 12
-        cfArms(&$0, left: (0, 6, 0, 0), right: (0, 6, 0, 0))
-    }
 
     static let plankPullThrough = Exercise(
         id: "plank_pull_through",
@@ -426,36 +641,13 @@ extension Library {
             "Drop to your knees if your form falls apart, and keep the same pull-through.",
         ],
         focus: [.core, .shoulders],
-        motion: Motion(keyframes: [
-            Keyframe(pose: cfPlank.with { $0.bell = .left }, hold: 0.6, move: 1.0, label: "Plank, bell by your left hand"),
-            Keyframe(pose: cfPlank.with {
-                $0.armFwdR = -15; $0.armOutR = -35
-                $0.bell = .right
-            }, hold: 0.5, move: 1.2, label: "Right hand reaches under, takes the bell"),
-            Keyframe(pose: cfPlank.with { $0.bell = .right }, hold: 0.6, move: 1.0, label: "Drag it across, hips still"),
-            Keyframe(pose: cfPlank.with {
-                $0.armFwdL = -15; $0.armOutL = -35
-                $0.bell = .left
-            }, hold: 0.5, move: 1.2, label: "Left hand reaches under, takes the bell"),
-        ]),
+        motion: cfPlankMotion,
         startWeight: 1, repRange: 6...12, repStep: 2,
         category: .core, level: .intermediate,
         primary: [.abs, .obliques],
         secondary: [.frontDelts, .chest, .triceps, .glutes, .quads, .upperBack],
         introWeek: 6
     )
-
-    /// Lying on your back, arms straight up holding the bell, legs as given.
-    private static func cfDeadBugPose(_ legs: (inout Pose) -> Void) -> Pose {
-        Pose.standing.with {
-            $0.bodyPitch = -90
-            $0.hipHeight = 0.13
-            $0.legOut = 4
-            cfArms(&$0, left: (180, -14, 0, 0), right: (180, -14, 0, 0))
-            $0.bell = .both
-            legs(&$0)
-        }
-    }
 
     static let deadBugBell = Exercise(
         id: "dead_bug_bell",
@@ -483,18 +675,7 @@ extension Library {
             "Lower the leg only as far as your lower back stays flat.",
         ],
         focus: [.core],
-        motion: Motion(keyframes: [
-            Keyframe(pose: cfDeadBugPose { $0.legs(hip: 90, knee: 90) }, hold: 0.6, move: 1.0, label: "Knees over hips, bell up"),
-            Keyframe(pose: cfDeadBugPose {
-                $0.hipL = 90; $0.kneeL = 90
-                $0.hipR = 8; $0.kneeR = 0
-            }, hold: 0.6, move: 1.6, label: "Right leg lowers, back flat"),
-            Keyframe(pose: cfDeadBugPose { $0.legs(hip: 90, knee: 90) }, hold: 0.6, move: 1.6, label: "Knees over hips again"),
-            Keyframe(pose: cfDeadBugPose {
-                $0.hipR = 90; $0.kneeR = 90
-                $0.hipL = 8; $0.kneeL = 0
-            }, hold: 0.6, move: 1.6, label: "Left leg lowers, back flat"),
-        ]),
+        motion: cfDeadBugMotion,
         startWeight: 0, repRange: 6...12, repStep: 2,
         category: .core, level: .beginner,
         primary: [.abs],
@@ -503,69 +684,6 @@ extension Library {
     )
 
     // MARK: Full body
-
-    /// The Turkish get-up with the bell in the left hand. The left arm stays straight up the whole way.
-    private static func cfGetUp(_ change: (inout Pose) -> Void) -> Pose {
-        Pose.standing.with {
-            $0.armFwdL = 180; $0.armOutL = 0; $0.armTwistL = 0; $0.elbowL = 0
-            $0.bell = .left
-            change(&$0)
-        }
-    }
-
-    /// Lying on your back, left knee bent with the foot flat, right leg out to the side, right arm out at 45 degrees.
-    private static let cfGetUpLie = cfGetUp {
-        $0.bodyPitch = -90; $0.hipHeight = 0.12; $0.legOut = 18
-        $0.hipL = 62; $0.kneeL = 132; $0.hipR = 3; $0.kneeR = 0
-        $0.armFwdR = 90; $0.armOutR = 45; $0.elbowR = 0
-    }
-
-    /// Up on the right elbow.
-    private static let cfGetUpElbow = cfGetUp {
-        $0.bodyPitch = -90; $0.hipHeight = 0.12; $0.legOut = 18; $0.lean = 22
-        $0.hipL = 62; $0.kneeL = 132; $0.hipR = 3; $0.kneeR = 0
-        $0.armFwdR = 0; $0.armOutR = 18; $0.armTwistR = 90; $0.elbowR = 90
-    }
-
-    /// Posted on the right hand with the arm straight.
-    private static let cfGetUpPost = cfGetUp {
-        $0.bodyPitch = -90; $0.hipHeight = 0.12; $0.legOut = 18; $0.lean = 57
-        $0.hipL = 62; $0.kneeL = 132; $0.hipR = 3; $0.kneeR = 0
-        $0.armFwdR = -5; $0.armOutR = 25; $0.elbowR = 0
-    }
-
-    /// Hips lifted high: left foot and right heel on the floor, right hand posted.
-    private static let cfGetUpBridge = cfGetUp {
-        $0.bodyPitch = -90; $0.hipHeight = 0.46; $0.legOut = 18; $0.lean = 11
-        $0.hipL = 6; $0.kneeL = 98; $0.hipR = -26; $0.kneeR = 0
-        $0.armFwdR = 0; $0.armOutR = 12; $0.elbowR = 0
-    }
-
-    /// The right leg sweeps back under the hips.
-    private static let cfGetUpSweep = cfGetUp {
-        $0.bodyPitch = -75; $0.hipHeight = 0.40; $0.legOut = 18; $0.lean = 0
-        $0.hipL = 28; $0.kneeL = 108; $0.hipR = -40; $0.kneeR = 125
-        $0.armFwdR = 0; $0.armOutR = 12; $0.elbowR = 0
-    }
-
-    /// Knee, foot and hand on the floor, chest over the hand.
-    private static let cfGetUpTripod = cfGetUp {
-        $0.hipHeight = 0.30; $0.legOut = 14; $0.lean = 62
-        $0.hipL = 114; $0.kneeL = 92; $0.hipR = 57; $0.kneeR = 147
-        $0.armFwdR = 0; $0.armOutR = 12; $0.elbowR = 0
-    }
-
-    /// Half-kneeling, chest tall, hand off the floor.
-    private static let cfGetUpKneel = cfGetUp {
-        $0.hipHeight = 0.5; $0.legOut = 10; $0.lean = 5
-        $0.hipL = 88; $0.kneeL = 92; $0.hipR = 0; $0.kneeR = 92
-        $0.armFwdR = 0; $0.armOutR = 10; $0.elbowR = 6
-    }
-
-    private static let cfGetUpStand = cfGetUp {
-        $0.hipHeight = 0.94; $0.legOut = 8
-        $0.armFwdR = 0; $0.armOutR = 20; $0.elbowR = 6
-    }
 
     static let turkishGetUp = Exercise(
         id: "turkish_get_up",
@@ -596,20 +714,22 @@ extension Library {
         ],
         focus: [.core, .shoulders, .glutes],
         motion: Motion(keyframes: [
-            Keyframe(pose: cfGetUpLie, hold: 0.9, move: 1.4, label: "Lie back, bell pressed straight up"),
-            Keyframe(pose: cfGetUpElbow, hold: 0.7, move: 1.4, label: "Roll up onto your right elbow"),
-            Keyframe(pose: cfGetUpPost, hold: 0.7, move: 1.4, label: "Post up onto your straight right hand"),
-            Keyframe(pose: cfGetUpBridge, hold: 0.7, move: 1.4, label: "Lift your hips high"),
-            Keyframe(pose: cfGetUpSweep, hold: 0.5, move: 1.4, label: "Sweep your right leg back"),
-            Keyframe(pose: cfGetUpTripod, hold: 0.7, move: 1.4, label: "Knee, foot and hand on the floor"),
-            Keyframe(pose: cfGetUpKneel, hold: 0.7, move: 1.4, label: "Lift your chest into half-kneeling"),
-            Keyframe(pose: cfGetUpStand, hold: 1.0, move: 1.4, label: "Stand tall, bell locked out"),
-            Keyframe(pose: cfGetUpKneel, hold: 0.4, move: 1.4, label: "Reverse: step back to half-kneeling"),
-            Keyframe(pose: cfGetUpTripod, hold: 0.4, move: 1.4, label: "Reverse: hand to the floor"),
-            Keyframe(pose: cfGetUpSweep, hold: 0.4, move: 1.4, label: "Reverse: sweep the leg back out"),
-            Keyframe(pose: cfGetUpBridge, hold: 0.4, move: 1.4, label: "Reverse: hips up"),
-            Keyframe(pose: cfGetUpPost, hold: 0.4, move: 1.4, label: "Reverse: lower your hips"),
-            Keyframe(pose: cfGetUpElbow, hold: 0.4, move: 1.4, label: "Reverse: down to the elbow"),
+            Keyframe(pose: cfGetUpPoses[0], hold: 0.9, move: 1.4, label: "Lie back, bell pressed straight up"),
+            Keyframe(pose: cfGetUpPoses[1], hold: 0.7, move: 1.4, label: "Roll up onto your right elbow"),
+            Keyframe(pose: cfGetUpPoses[2], hold: 0.7, move: 1.4, label: "Post up onto your straight right hand"),
+            Keyframe(pose: cfGetUpPoses[3], hold: 0.7, move: 1.4, label: "Lift your hips high"),
+            Keyframe(pose: cfGetUpPoses[4], hold: 0.3, move: 1.2, label: "Sweep your right leg back and under"),
+            Keyframe(pose: cfGetUpPoses[5], hold: 0.2, move: 1.2, label: "Turn your chest over your hand"),
+            Keyframe(pose: cfGetUpPoses[6], hold: 0.7, move: 1.4, label: "Knee, foot and hand on the floor"),
+            Keyframe(pose: cfGetUpPoses[7], hold: 0.7, move: 1.4, label: "Lift your chest into half-kneeling"),
+            Keyframe(pose: cfGetUpPoses[8], hold: 1.0, move: 1.4, label: "Stand tall, bell locked out"),
+            Keyframe(pose: cfGetUpPoses[7], hold: 0.4, move: 1.4, label: "Reverse: step back to half-kneeling"),
+            Keyframe(pose: cfGetUpPoses[6], hold: 0.4, move: 1.4, label: "Reverse: hand to the floor"),
+            Keyframe(pose: cfGetUpPoses[5], hold: 0.2, move: 1.2, label: "Reverse: hips low, leg back"),
+            Keyframe(pose: cfGetUpPoses[4], hold: 0.3, move: 1.2, label: "Reverse: sweep the leg back out"),
+            Keyframe(pose: cfGetUpPoses[3], hold: 0.4, move: 1.4, label: "Reverse: hips up"),
+            Keyframe(pose: cfGetUpPoses[2], hold: 0.4, move: 1.4, label: "Reverse: lower your hips"),
+            Keyframe(pose: cfGetUpPoses[1], hold: 0.4, move: 1.4, label: "Reverse: down to the elbow"),
         ]),
         startWeight: 0, repRange: 1...3, repStep: 1,
         category: .fullBody, level: .advanced,
@@ -617,22 +737,6 @@ extension Library {
         secondary: [.triceps, .upperBack, .traps, .hamstrings, .forearms, .chest],
         introWeek: 9, perSide: true
     )
-
-    private static let cfWindmillStand = Pose.standing.with {
-        $0.legOut = 16
-        cfArms(&$0, left: (180, 0, 0, 5), right: (-8, 28, -45, 75))
-        $0.bell = .left
-    }
-
-    private static let cfWindmillBend = Pose.standing.with {
-        $0.legs(hip: 65, knee: 18)
-        $0.lean = 72
-        $0.twist = 80
-        $0.legOut = 16
-        $0.neck = -30
-        cfArms(&$0, left: (150, 60, -45, 5), right: (-60, 65, 0, 0))
-        $0.bell = .left
-    }
 
     static let windmill = Exercise(
         id: "windmill",
@@ -672,12 +776,6 @@ extension Library {
         introWeek: 11, perSide: true
     )
 
-    private static let cfThrusterRack = Pose.standing.with {
-        cfArms(&$0, left: (20, -18, 0, 130), right: (20, -18, 0, 130))
-        $0.bell = .both
-        $0.legOut = 12
-    }
-
     static let gobletThruster = Exercise(
         id: "goblet_thruster",
         name: "Goblet thruster (squat to press)",
@@ -706,15 +804,10 @@ extension Library {
         ],
         focus: [.quads, .glutes, .shoulders],
         motion: Motion(keyframes: [
-            Keyframe(pose: cfThrusterRack.with {
-                $0.legs(hip: 90, knee: 112)
-                $0.lean = 30
-            }, hold: 0.4, move: 1.3, label: "Squat down, chest up"),
-            Keyframe(pose: cfThrusterRack, hold: 0.3, move: 0.9, label: "Drive up through your feet"),
-            Keyframe(pose: cfThrusterRack.with {
-                cfArms(&$0, left: (178, -14, 0, 4), right: (178, -14, 0, 4))
-            }, hold: 0.6, move: 0.9, label: "Press the bell overhead"),
-            Keyframe(pose: cfThrusterRack, hold: 0.3, move: 1.0, label: "Lower the bell to your chest"),
+            Keyframe(pose: cfThrusterPose(pelvis: P3(0, 0.50, -0.22), lean: 28, pressed: false), hold: 0.4, move: 1.3, label: "Squat down, chest up"),
+            Keyframe(pose: cfThrusterPose(pelvis: P3(0, 0.92, 0), lean: 0, pressed: false), hold: 0.3, move: 0.9, label: "Drive up through your feet"),
+            Keyframe(pose: cfThrusterPose(pelvis: P3(0, 0.92, 0), lean: 0, pressed: true), hold: 0.6, move: 0.9, label: "Press the bell overhead"),
+            Keyframe(pose: cfThrusterPose(pelvis: P3(0, 0.92, 0), lean: 0, pressed: false), hold: 0.3, move: 1.0, label: "Lower the bell to your chest"),
         ]),
         startWeight: 1, repRange: 5...10, repStep: 1,
         category: .fullBody, level: .intermediate,
