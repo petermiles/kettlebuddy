@@ -8,6 +8,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
     private var debugWindow: NSWindow?
 
     func applicationDidFinishLaunching(_ notification: Notification) {
+        // One copy only: launchd starts the app at login, and opening it from Finder or the Dock can start a
+        // second process. A second copy asks the first to show its dashboard, then quits (no double prompts).
+        let showDashboard = Notification.Name("com.petekincaid.kettlebellcoach.showDashboard")
+        if let id = Bundle.main.bundleIdentifier,
+           NSRunningApplication.runningApplications(withBundleIdentifier: id).contains(where: { $0 != .current }) {
+            DistributedNotificationCenter.default().postNotificationName(showDashboard, object: nil, deliverImmediately: true)
+            NSApp.terminate(nil)
+            return
+        }
+        DistributedNotificationCenter.default().addObserver(forName: showDashboard, object: nil, queue: .main) { [weak self] _ in
+            self?.openDashboard()
+        }
         NSApp.setActivationPolicy(.regular) // in the Dock and ⌘-Tab; clicking the Dock icon opens the dashboard
         installMainMenu()
         // The SwiftUI App lifecycle builds its own main menu while it finishes launching, which can replace the one
