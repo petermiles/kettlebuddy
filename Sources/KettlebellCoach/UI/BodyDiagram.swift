@@ -14,6 +14,7 @@ struct BodyDiagram: View {
                 figure("Front", BodyMapData.front, canvasHeight: 1955)
                 figure("Back", BodyMapData.back, canvasHeight: 2200)
             }
+            // Fixed-size rows so hovering (which changes the text) never moves anything.
             HStack(spacing: 14) {
                 ForEach(1..<4) { level in
                     HStack(spacing: 6) {
@@ -21,12 +22,13 @@ struct BodyDiagram: View {
                         Text(CheckIn.levels[level])
                     }
                 }
-                Spacer()
-                Text(hovered.map { "\($0.label): \(CheckIn.levels[checkIn.level($0)])" } ?? "Click where it hurts. Click again to make it worse; a 4th click clears it.")
-                    .foregroundStyle(.secondary)
             }
             .font(.callout)
-            .frame(width: 560)
+            Text(hovered.map { "\($0.label): \(CheckIn.levels[checkIn.level($0)])" } ?? "Click where it hurts. Click again to make it worse; a 4th click clears it.")
+                .font(.callout)
+                .foregroundStyle(hovered == nil ? .secondary : .primary)
+                .lineLimit(1)
+                .frame(width: 560, height: 20, alignment: .leading)
         }
     }
 

@@ -41,6 +41,8 @@ struct CheckInView: View {
                         Text(marked.isEmpty ? "Nothing marked: no pain today." : marked.map { "\($0.label) (\(CheckIn.levels[checkIn.level($0)].lowercased()))" }.joined(separator: " · "))
                             .font(.callout.bold())
                             .foregroundStyle(marked.isEmpty ? .secondary : .primary)
+                            .lineLimit(2)
+                            .frame(width: 560, height: 40, alignment: .topLeading)
                     }
 
                     Toggle("Sharp, shooting, numb or tingling pain anywhere", isOn: $checkIn.nerve)
