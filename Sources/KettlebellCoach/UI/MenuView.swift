@@ -18,7 +18,7 @@ struct MenuView: View {
         VStack(alignment: .leading, spacing: 12) {
             HStack {
                 VStack(alignment: .leading, spacing: 2) {
-                    Text("Kettlebell Coach").font(.headline)
+                    Text("Kettlebell Buddy").font(.headline)
                     Text("Week \(programWeek) · \(programWeek <= Program.fundamentalsWeeks ? "Fundamentals" : "Swings unlocked")")
                         .font(.caption).foregroundStyle(.secondary)
                 }

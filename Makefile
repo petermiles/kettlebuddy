@@ -1,8 +1,11 @@
 APP      := KettlebellCoach
-BUNDLE   := build/$(APP).app
+# The app's name in Finder and the Dock. The executable, bundle id and data folder keep the original
+# KettlebellCoach name so existing logs and the login item carry over.
+NAME     := KettlebellBuddy
+BUNDLE   := build/$(NAME).app
 LABEL    := com.petekincaid.kettlebellcoach
 AGENT    := $(HOME)/Library/LaunchAgents/$(LABEL).plist
-DEST     := $(HOME)/Applications/$(APP).app
+DEST     := $(HOME)/Applications/$(NAME).app
 UID      := $(shell id -u)
 
 .PHONY: build app install uninstall run snack
@@ -20,7 +23,7 @@ app: build
 
 install: app
 	-launchctl bootout gui/$(UID)/$(LABEL) 2>/dev/null
-	rm -rf $(DEST)
+	rm -rf $(DEST) $(HOME)/Applications/$(APP).app
 	mkdir -p $(HOME)/Applications $(HOME)/Library/LaunchAgents
 	cp -R $(BUNDLE) $(DEST)
 	sed "s#__APP__#$(DEST)/Contents/MacOS/$(APP)#" support/launchagent.plist > $(AGENT)
@@ -30,7 +33,7 @@ install: app
 uninstall:
 	-launchctl bootout gui/$(UID)/$(LABEL) 2>/dev/null
 	rm -f $(AGENT)
-	rm -rf $(DEST)
+	rm -rf $(DEST) $(HOME)/Applications/$(APP).app
 
 # Try a snack without waiting for the schedule: make snack S=SA  (add ARGS=--swings for week-3+ versions)
 snack: build

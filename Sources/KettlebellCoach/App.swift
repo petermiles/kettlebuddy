@@ -50,7 +50,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         if CommandLine.arguments.contains("--dashboard") {
             // Debug: open the dashboard in a plain window (no scheduler).
             let w = NSWindow(contentRect: NSRect(x: 80, y: 80, width: 1200, height: 860), styleMask: [.titled, .closable, .resizable], backing: .buffered, defer: false)
-            w.title = "Kettlebell Coach"
+            w.title = "Kettlebell Buddy"
             w.contentView = NSHostingView(rootView: DashboardView(store: store, scheduler: scheduler, startSlot: { _ in }, startWorkout: { _ in }, startCustom: { _ in }, updateCheckIn: {}))
             w.makeKeyAndOrderFront(nil)
             NSApp.activate(ignoringOtherApps: true)
@@ -143,7 +143,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         let isNew = dashboard == nil
         let w = dashboard ?? NSWindow(contentRect: NSRect(x: 0, y: 0, width: 1200, height: 860), styleMask: [.titled, .closable, .miniaturizable, .resizable], backing: .buffered, defer: false)
         if isNew {
-            w.title = "Kettlebell Coach"
+            w.title = "Kettlebell Buddy"
             w.isReleasedWhenClosed = false
             w.center()
             dashboard = w
@@ -159,14 +159,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
     private func installMainMenu() {
         let main = NSMenu()
 
-        let appMenu = NSMenu(title: "Kettlebell Coach")
-        appMenu.addItem(menuItem("About Kettlebell Coach", #selector(NSApplication.orderFrontStandardAboutPanel(_:)), target: NSApp))
+        let appMenu = NSMenu(title: "Kettlebell Buddy")
+        appMenu.addItem(menuItem("About Kettlebell Buddy", #selector(NSApplication.orderFrontStandardAboutPanel(_:)), target: NSApp))
         appMenu.addItem(.separator())
         appMenu.addItem(menuItem("Settings…", #selector(openSettings), key: ",", target: self))
         appMenu.addItem(.separator())
-        appMenu.addItem(menuItem("Hide Kettlebell Coach", #selector(NSApplication.hide(_:)), key: "h", target: NSApp))
+        appMenu.addItem(menuItem("Hide Kettlebell Buddy", #selector(NSApplication.hide(_:)), key: "h", target: NSApp))
         appMenu.addItem(.separator())
-        appMenu.addItem(menuItem("Quit Kettlebell Coach", #selector(NSApplication.terminate(_:)), key: "q", target: NSApp))
+        appMenu.addItem(menuItem("Quit Kettlebell Buddy", #selector(NSApplication.terminate(_:)), key: "q", target: NSApp))
 
         let snackMenu = NSMenu(title: "Snack")
         snackMenu.addItem(menuItem("Open Dashboard", #selector(openDashboardFromMenu), key: "1", target: self))

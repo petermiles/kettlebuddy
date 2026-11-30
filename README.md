@@ -1,6 +1,6 @@
-# Kettlebuddy
+# Kettlebell Buddy
 
-A macOS menu bar app that gets you off your chair and swinging a kettlebell during the workday, and teaches you how to do it if you've never touched one. The app itself is called **Kettlebell Coach**.
+A macOS menu bar app that gets you off your chair and swinging a kettlebell during the workday, and teaches you how to do it if you've never touched one.
 
 Every hour on weekdays (9 to 5 by default) it takes over the screen with a short "exercise snack": 2 to 5 minutes of kettlebell strength work, upper-back and neck mobility, leg mobility, or technique practice. You can start it, snooze it, minimize it for a couple of minutes or skip it with a reason, but you can't ignore it. It waits while your microphone or camera is in use and shows up after the call.
 
@@ -26,7 +26,7 @@ cd kettlebuddy
 make install
 ```
 
-This builds a release app into `~/Applications/KettlebellCoach.app` and adds a LaunchAgent so it starts at login. Look for the kettlebell in the menu bar.
+This builds a release app into `~/Applications/KettlebellBuddy.app` and adds a LaunchAgent so it starts at login. Look for the kettlebell in the menu bar.
 
 `make uninstall` removes the app and the LaunchAgent. Your log stays in `~/Library/Application Support/KettlebellCoach/`.
 
