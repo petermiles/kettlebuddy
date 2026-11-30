@@ -25,7 +25,7 @@ install: app
 	cp -R $(BUNDLE) $(DEST)
 	sed "s#__APP__#$(DEST)/Contents/MacOS/$(APP)#" support/launchagent.plist > $(AGENT)
 	launchctl bootstrap gui/$(UID) $(AGENT)
-	@echo "Installed. It starts at login; look for the dumbbell in the menu bar."
+	@echo "Installed. It starts at login; look for the kettlebell in the menu bar."
 
 uninstall:
 	-launchctl bootout gui/$(UID)/$(LABEL) 2>/dev/null

@@ -65,7 +65,8 @@ struct Pose {
     /// Floor point under each ankle (the ankle sits `ankleHeight` above it).
     var footL: P3?, footR: P3?
     /// Which way the knees point (floor frame direction). nil = the pelvis's forward, a little outward.
-    var kneeDir: P3?
+    /// `kneeDirL`/`kneeDirR` override it for one leg.
+    var kneeDir: P3?, kneeDirL: P3?, kneeDirR: P3?
 
     /// Both hands on one handle centred at `p`, `width` apart.
     mutating func grip(_ p: P3, width: Double = 0.09) {
@@ -120,7 +121,7 @@ struct Pose {
         p.elbowDirL = v(a.elbowDirL, b.elbowDirL); p.elbowDirR = v(a.elbowDirR, b.elbowDirR)
         p.pelvisAt = v(a.pelvisAt, b.pelvisAt)
         p.footL = v(a.footL, b.footL); p.footR = v(a.footR, b.footR)
-        p.kneeDir = v(a.kneeDir, b.kneeDir)
+        p.kneeDir = v(a.kneeDir, b.kneeDir); p.kneeDirL = v(a.kneeDirL, b.kneeDirL); p.kneeDirR = v(a.kneeDirR, b.kneeDirR)
         return p
     }
 }
@@ -136,6 +137,8 @@ struct Keyframe {
 
 struct Motion {
     var keyframes: [Keyframe]
+    /// Furniture drawn with the figure, so hands and feet have something to touch.
+    var props: [Prop] = []
 
     var cycle: Double { keyframes.reduce(0) { $0 + $1.hold + $1.move } }
 
@@ -157,4 +160,18 @@ struct Motion {
         }
         return (first.pose, first.label)
     }
+}
+
+/// Simple furniture in the floor frame (see `P3`), drawn as grey boxes.
+enum Prop {
+    /// A chair seat 0.45 m high, centred `z` metres in front of (+) or behind (-) the feet, facing the figure.
+    case chair(z: Double)
+    /// A wall across the room, its face `z` metres in front of (+) or behind (-) the feet.
+    case wall(z: Double)
+    /// A wall along the figure's side, its face `x` metres to the left (+) or right (-).
+    case sideWall(x: Double)
+    /// A desk top 0.75 m high whose near edge is `z` in front, centred `x` to the side.
+    case desk(x: Double, z: Double)
+    /// A step `height` high, centred at `at` on the floor.
+    case step(at: P3, height: Double)
 }

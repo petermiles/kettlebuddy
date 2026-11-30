@@ -230,15 +230,22 @@ final class MannequinRig {
         let feet = [p.footL ?? P3(width, 0, 0), p.footR ?? P3(-width, 0, 0)]
         for i in 0..<2 {
             let s: Float = i == 0 ? 1 : -1
-            let pole = p.kneeDir.map(Self.f3) ?? simd_normalize(forward + simd_float3(0.25 * s, 0, 0))
+            let own = i == 0 ? p.kneeDirL : p.kneeDirR
+            let pole = (own ?? p.kneeDir).map(Self.f3) ?? simd_normalize(forward + simd_float3(0.25 * s, 0, 0))
             let ankleAt = Self.f3(feet[i]) + simd_float3(0, Float(Self.ankleHeight), 0)
             solveLimb(root: hip[i], twist: nil, joint: knee[i], a: Float(Self.thigh), b: Float(Self.shin),
                       target: ankleAt, pole: pole, bendSign: -1, name: i == 0 ? "left foot" : "right foot")
-            // Feet on the floor lie flat; feet in the air (lying moves) sit square to the shin, toes along `forward`.
-            if ankleAt.y < 0.2 {
+            // Feet on the floor lie flat, except behind a kneeling knee (knee on the floor): laces down, toes
+            // pointing away from the knee. Feet in the air (lying moves) sit square to the shin, toes along `forward`.
+            let kneeAt = knee[i].simdWorldPosition
+            if ankleAt.y < 0.2 && kneeAt.y < 0.16 {
+                let top = simd_float3(0, -1, 0)
+                let toes = Self.perpendicular(ankle[i].simdWorldPosition - kneeAt, to: top)
+                ankle[i].simdWorldOrientation = simd_quatf(simd_float3x3(columns: (simd_cross(top, toes), top, toes)))
+            } else if ankleAt.y < 0.2 {
                 ankle[i].simdWorldOrientation = simd_quatf(ix: 0, iy: 0, iz: 0, r: 1)
             } else {
-                let up = simd_normalize(knee[i].simdWorldPosition - ankle[i].simdWorldPosition)
+                let up = simd_normalize(kneeAt - ankle[i].simdWorldPosition)
                 let toes = Self.perpendicular(forward, to: up)
                 ankle[i].simdWorldOrientation = simd_quatf(simd_float3x3(columns: (simd_cross(up, toes), up, toes)))
             }
@@ -371,6 +378,7 @@ final class MannequinController: NSObject, SCNSceneRendererDelegate {
     private var clock: Double = 0
     private var lastTime: TimeInterval?
     private var lastPhase = ""
+    private let propsNode = SCNNode()
 
     init(exercise: Exercise) {
         motion = exercise.motion
@@ -378,6 +386,7 @@ final class MannequinController: NSObject, SCNSceneRendererDelegate {
         exerciseID = exercise.id
         super.init()
         buildScene()
+        setProps(exercise.motion.props)
     }
 
     func show(_ exercise: Exercise) {
@@ -385,10 +394,56 @@ final class MannequinController: NSObject, SCNSceneRendererDelegate {
         focus = exercise.focus
         exerciseID = exercise.id
         clock = 0
+        setProps(exercise.motion.props)
+    }
+
+    private func setProps(_ props: [Prop]) {
+        propsNode.childNodes.forEach { $0.removeFromParentNode() }
+        let solid = SCNMaterial()
+        solid.lightingModel = .physicallyBased
+        solid.diffuse.contents = NSColor(white: 0.5, alpha: 1)
+        solid.roughness.contents = 0.8
+        // Walls are see-through so they never hide the figure, whichever way the camera turns.
+        let glass = SCNMaterial()
+        glass.lightingModel = .constant
+        glass.diffuse.contents = NSColor(white: 0.75, alpha: 0.18)
+        glass.blendMode = .alpha
+        glass.writesToDepthBuffer = false
+        glass.isDoubleSided = true
+        func box(_ w: CGFloat, _ h: CGFloat, _ l: CGFloat, at x: CGFloat, _ y: CGFloat, _ z: CGFloat, _ m: SCNMaterial = solid) {
+            let n = SCNNode(geometry: SCNBox(width: w, height: h, length: l, chamferRadius: min(w, h, l) * 0.2))
+            n.geometry?.firstMaterial = m
+            n.position = SCNVector3(x, y, z)
+            propsNode.addChildNode(n)
+        }
+        func legs(width w: CGFloat, depth d: CGFloat, height h: CGFloat, at x: CGFloat, _ z: CGFloat) {
+            for dx in [-w / 2 + 0.03, w / 2 - 0.03] {
+                for dz in [-d / 2 + 0.03, d / 2 - 0.03] { box(0.035, h, 0.035, at: x + dx, h / 2, z + dz) }
+            }
+        }
+        for prop in props {
+            switch prop {
+            case .chair(let z):
+                let z = CGFloat(z), back: CGFloat = z < 0 ? -1 : 1
+                box(0.46, 0.05, 0.44, at: 0, 0.45, z)
+                legs(width: 0.46, depth: 0.44, height: 0.43, at: 0, z)
+                box(0.46, 0.45, 0.04, at: 0, 0.68, z + back * 0.21)
+            case .wall(let z):
+                box(1.8, 2.3, 0.06, at: 0, 1.15, CGFloat(z) + (z < 0 ? -0.03 : 0.03), glass)
+            case .sideWall(let x):
+                box(0.06, 2.3, 1.8, at: CGFloat(x) + (x < 0 ? -0.03 : 0.03), 1.15, 0, glass)
+            case .desk(let x, let z):
+                box(1.1, 0.04, 0.6, at: CGFloat(x), 0.73, CGFloat(z) + 0.3)
+                legs(width: 1.1, depth: 0.6, height: 0.71, at: CGFloat(x), CGFloat(z) + 0.3)
+            case .step(let at, let height):
+                box(0.5, CGFloat(height), 0.36, at: CGFloat(at.x), CGFloat(height) / 2, CGFloat(at.z))
+            }
+        }
     }
 
     private func buildScene() {
         scene.rootNode.addChildNode(rig.root)
+        scene.rootNode.addChildNode(propsNode)
 
         let floor = SCNFloor()
         floor.reflectivity = 0

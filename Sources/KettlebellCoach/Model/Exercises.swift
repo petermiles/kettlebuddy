@@ -88,26 +88,82 @@ enum Library {
         return e
     }
 
-    // MARK: Poses shared by several moves
+    // MARK: Helpers shared by several moves
 
-    private static let hinge = Pose.standing.with {
-        $0.legs(hip: 25, knee: 32)
-        $0.lean = 62
-        $0.legOut = 12
-        $0.arms(fwd: 0, out: -9)
+    /// Rotates a floor-frame vector about the vertical axis (degrees, + = toward the figure's left), to follow a torso twist.
+    private static func yaw(_ v: P3, _ degrees: Double) -> P3 {
+        let a = degrees * .pi / 180
+        return P3(v.x * cos(a) + v.z * sin(a), v.y, -v.x * sin(a) + v.z * cos(a))
     }
 
-    /// Both hands resting on the front of the hips. `fwd` is the world angle of the upper arms (they swing back as the torso tips forward).
-    private static func handsOnHips(_ p: inout Pose, fwd: Double = -8, elbow: Double = 75) {
-        p.arms(fwd: fwd, out: 28, twist: -45, elbow: elbow)
+    /// Both feet on the floor `width` either side of the middle, pelvis centre at `pelvis`.
+    private static func stance(_ p: inout Pose, pelvis: P3, width: Double = 0.14) {
+        p.pelvisAt = pelvis
+        p.footL = P3(width, 0, 0); p.footR = P3(-width, 0, 0)
     }
 
-    /// Arms folded across the chest, the left forearm over the right so they don't overlap.
-    private static let crossedArms = Pose.standing.with {
-        $0.armFwdL = 62; $0.armFwdR = 45
-        $0.armOutL = -20; $0.armOutR = -20
-        $0.armTwistL = -75; $0.armTwistR = -75
-        $0.elbowL = 80; $0.elbowR = 80
+    /// Both hands in the crease at the front of the hips, elbows out and back. `pelvis` is the pelvis centre.
+    private static func handsOnHips(_ p: inout Pose, pelvis: P3) {
+        p.handL = pelvis + P3(0.21, 0.03, 0.03); p.handR = pelvis + P3(-0.21, 0.03, 0.03)
+        p.elbowDirL = P3(1, 0.1, -0.6); p.elbowDirR = P3(-1, 0.1, -0.6)
+    }
+
+    /// Arms folded across the chest, each hand on the opposite shoulder (the right one in front), turned with the chest by `twist`.
+    private static func crossedArms(twist: Double) -> Pose {
+        Pose.standing.with {
+            stance(&$0, pelvis: P3(0, 0.93, 0))
+            $0.twist = twist
+            $0.handL = yaw(P3(-0.15, 1.42, 0.16), twist); $0.handR = yaw(P3(0.15, 1.36, 0.21), twist)
+            $0.elbowDirL = yaw(P3(0.3, -0.5, 1), twist); $0.elbowDirR = yaw(P3(-0.3, -0.5, 1), twist)
+        }
+    }
+
+    /// Goblet squat: the bell upright at the chest, hands on the horns, elbows pointing down.
+    private static func gobletSquat(pelvis: P3, lean: Double, grip: P3) -> Pose {
+        Pose.standing.with {
+            stance(&$0, pelvis: pelvis, width: 0.18)
+            $0.lean = lean
+            $0.grip(grip, width: 0.1); $0.bell = .both
+            $0.elbowDirL = P3(0.3, -1, -0.2); $0.elbowDirR = P3(-0.3, -1, -0.2)
+        }
+    }
+
+    /// Hinged over with the left hand on a desk and the right arm free to row.
+    private static let rowStance = Pose.standing.with {
+        stance(&$0, pelvis: P3(0, 0.88, -0.22))
+        $0.lean = 55; $0.neck = -22
+        $0.handL = P3(0.19, 0.76, 0.36); $0.elbowDirL = P3(1, -0.3, -0.3)
+        $0.bell = .right
+    }
+
+    /// Suitcase carry: bell in the right hand at the side, optionally one foot lifted for a march.
+    private static func marchStance(leftFoot: P3 = P3(0.11, 0, 0), rightFoot: P3 = P3(-0.11, 0, 0)) -> Pose {
+        Pose.standing.with {
+            $0.pelvisAt = P3(0, 0.93, 0)
+            $0.footL = leftFoot; $0.footR = rightFoot
+            $0.handR = P3(-0.27, 0.85, 0); $0.elbowDirR = P3(-1, -0.3, -0.3)
+            $0.bell = .right
+        }
+    }
+
+    /// Swing: wide stance, bell in both hands, handle trailing the forearms.
+    private static let swingStance = Pose.standing.with {
+        $0.footL = P3(0.22, 0, 0); $0.footR = P3(-0.22, 0, 0)
+        $0.bell = .both; $0.hang = .alongArm
+    }
+
+    /// Wall angel: feet a little ahead of the body, back to the wall.
+    private static let wallAngelStance = Pose.standing.with {
+        $0.pelvisAt = P3(0, 0.93, -0.03)
+        $0.footL = P3(0.12, 0, 0.08); $0.footR = P3(-0.12, 0, 0.08)
+    }
+
+    /// Standing cat-cow: hips back, knees bent, hands on the thighs just above the knees.
+    private static let catCowStance = Pose.standing.with {
+        $0.pelvisAt = P3(0, 0.78, -0.22)
+        $0.footL = P3(0.17, 0, 0); $0.footR = P3(-0.17, 0, 0)
+        $0.handL = P3(0.13, 0.63, 0.04); $0.handR = P3(-0.13, 0.63, 0.04)
+        $0.elbowDirL = P3(1, 0, -0.3); $0.elbowDirR = P3(-1, 0, -0.3)
     }
 
     // MARK: Fundamentals
@@ -138,9 +194,12 @@ enum Library {
         ],
         focus: [.glutes, .hamstrings],
         motion: Motion(keyframes: [
-            Keyframe(pose: Pose.standing.with { handsOnHips(&$0) }, hold: 0.6, move: 1.3, label: "Stand tall"),
-            Keyframe(pose: hinge.with { $0.lean = 55; handsOnHips(&$0, fwd: -55, elbow: 85) }, hold: 0.5, move: 1.1, label: "Hips back to the wall"),
-        ]),
+            Keyframe(pose: Pose.standing.with { stance(&$0, pelvis: P3(0, 0.935, 0)); handsOnHips(&$0, pelvis: P3(0, 0.935, 0)) }, hold: 0.6, move: 1.3, label: "Stand tall"),
+            Keyframe(pose: Pose.standing.with {
+                stance(&$0, pelvis: P3(0, 0.86, -0.20)); $0.lean = 58; $0.neck = -25
+                handsOnHips(&$0, pelvis: P3(0, 0.86, -0.20))
+            }, hold: 0.5, move: 1.1, label: "Hips back to the wall"),
+        ], props: [.wall(z: -0.33)]),
         repRange: 8...12, repStep: 2,
         category: .hinge, level: .beginner, primary: [.glutes, .hamstrings], secondary: [.lowerBack], introWeek: 1
     )
@@ -174,12 +233,24 @@ enum Library {
         focus: [.glutes, .hamstrings, .core],
         motion: Motion(keyframes: [
             Keyframe(pose: Pose.standing.with {
-                $0.legOut = 12; $0.pelvisAt = P3(0, 0.92, 0); $0.grip(P3(0, 0.88, 0.12)); $0.bell = .both
-            }, hold: 0.6, move: 1.3, label: "Stand tall, glutes tight"),
+                $0.pelvisAt = P3(0, 0.935, 0); $0.footL = P3(0.17, 0, 0); $0.footR = P3(-0.17, 0, 0)
+                $0.grip(P3(0, 0.88, 0.12)); $0.bell = .both
+            }, hold: 0.6, move: 0.7, label: "Stand tall, glutes tight"),
             Keyframe(pose: Pose.standing.with {
-                $0.legOut = 12; $0.pelvisAt = P3(0, 0.56, -0.3); $0.lean = 76; $0.neck = -30
+                $0.pelvisAt = P3(0, 0.72, -0.17); $0.footL = P3(0.17, 0, 0); $0.footR = P3(-0.17, 0, 0)
+                $0.lean = 52; $0.neck = -22
+                $0.grip(P3(0, 0.58, 0.12)); $0.bell = .both
+            }, hold: 0, move: 0.6, label: "Hinge, bell travels down"),
+            Keyframe(pose: Pose.standing.with {
+                $0.pelvisAt = P3(0, 0.56, -0.3); $0.footL = P3(0.17, 0, 0); $0.footR = P3(-0.17, 0, 0)
+                $0.lean = 76; $0.neck = -30
                 $0.grip(P3(0, 0.27, 0.12)); $0.bell = .both
-            }, hold: 0.5, move: 1.1, label: "Hips back, flat back"),
+            }, hold: 0.5, move: 0.6, label: "Hips back, flat back"),
+            Keyframe(pose: Pose.standing.with {
+                $0.pelvisAt = P3(0, 0.72, -0.17); $0.footL = P3(0.17, 0, 0); $0.footR = P3(-0.17, 0, 0)
+                $0.lean = 52; $0.neck = -22
+                $0.grip(P3(0, 0.58, 0.12)); $0.bell = .both
+            }, hold: 0, move: 0.7, label: "Drive the hips forward"),
         ]),
         startWeight: 2, repRange: 6...12, repStep: 2,
         category: .hinge, level: .beginner, primary: [.glutes, .hamstrings], secondary: [.lowerBack, .upperBack, .forearms, .abs], introWeek: 1
@@ -210,14 +281,9 @@ enum Library {
         ],
         focus: [.quads, .glutes, .core],
         motion: Motion(keyframes: [
-            Keyframe(pose: Pose.standing.with { $0.arms(fwd: 20, out: -18, elbow: 130); $0.bell = .both; $0.legOut = 12 }, hold: 0.6, move: 1.6, label: "Stand tall"),
-            Keyframe(pose: Pose.standing.with {
-                $0.legs(hip: 90, knee: 112)
-                $0.lean = 30
-                $0.arms(fwd: 20, out: -18, elbow: 130)
-                $0.bell = .both; $0.legOut = 12
-            }, hold: 0.4, move: 1.2, label: "Sit between your heels"),
-        ]),
+            Keyframe(pose: gobletSquat(pelvis: P3(0, 0.935, 0), lean: 0, grip: P3(0, 1.30, 0.26)), hold: 0.6, move: 1.6, label: "Stand tall"),
+            Keyframe(pose: gobletSquat(pelvis: P3(0, 0.59, -0.27), lean: 25, grip: P3(0, 0.97, 0.20)), hold: 0.4, move: 1.2, label: "Sit between your heels"),
+        ], props: [.chair(z: -0.42)]),
         startWeight: 2, repRange: 5...10, repStep: 1,
         category: .squat, level: .beginner, primary: [.quads, .glutes], secondary: [.adductors, .hamstrings, .abs, .upperBack], introWeek: 1
     )
@@ -247,21 +313,13 @@ enum Library {
         ],
         focus: [.upperBack, .arms],
         motion: Motion(keyframes: [
-            Keyframe(pose: Pose.standing.with {
-                $0.legs(hip: 22, knee: 28)
-                $0.lean = 55
-                $0.armFwdL = 25; $0.elbowL = 0
-                $0.armFwdR = 0; $0.elbowR = 0
-                $0.bell = .right
+            Keyframe(pose: rowStance.with {
+                $0.handR = P3(-0.19, 0.70, 0.11); $0.elbowDirR = P3(-0.3, -0.3, -1)
             }, hold: 0.4, move: 1.0, label: "Arm long"),
-            Keyframe(pose: Pose.standing.with {
-                $0.legs(hip: 22, knee: 28)
-                $0.lean = 55
-                $0.armFwdL = 25; $0.elbowL = 0
-                $0.armFwdR = -55; $0.elbowR = 55; $0.armOutR = 8
-                $0.bell = .right
+            Keyframe(pose: rowStance.with {
+                $0.handR = P3(-0.24, 0.96, 0.02); $0.elbowDirR = P3(-0.3, 0.6, -1)
             }, hold: 0.8, move: 1.3, label: "Elbow to hip pocket"),
-        ]),
+        ], props: [.desk(x: 0.5, z: 0.24)]),
         startWeight: 1, repRange: 6...12, repStep: 2,
         category: .pull, level: .beginner, primary: [.upperBack], secondary: [.rearDelts, .biceps, .forearms, .obliques], introWeek: 1, perSide: true
     )
@@ -290,10 +348,10 @@ enum Library {
         ],
         focus: [.core, .shoulders],
         motion: Motion(keyframes: [
-            Keyframe(pose: Pose.standing.with { $0.armOutR = 8; $0.bell = .right }, hold: 0.2, move: 0.5, label: "Stand tall"),
-            Keyframe(pose: Pose.standing.with { $0.hipL = 85; $0.kneeL = 95; $0.armOutR = 8; $0.bell = .right }, hold: 0.4, move: 0.5, label: "Left knee up"),
-            Keyframe(pose: Pose.standing.with { $0.armOutR = 8; $0.bell = .right }, hold: 0.2, move: 0.5, label: "Stand tall"),
-            Keyframe(pose: Pose.standing.with { $0.hipR = 85; $0.kneeR = 95; $0.armOutR = 8; $0.bell = .right }, hold: 0.4, move: 0.5, label: "Right knee up"),
+            Keyframe(pose: marchStance(), hold: 0.2, move: 0.5, label: "Stand tall"),
+            Keyframe(pose: marchStance(leftFoot: P3(0.11, 0.42, 0.34)), hold: 0.4, move: 0.5, label: "Left knee up"),
+            Keyframe(pose: marchStance(), hold: 0.2, move: 0.5, label: "Stand tall"),
+            Keyframe(pose: marchStance(rightFoot: P3(-0.11, 0.42, 0.34)), hold: 0.4, move: 0.5, label: "Right knee up"),
         ]),
         startWeight: 2, repRange: 20...45, repStep: 5,
         category: .carry, level: .beginner, primary: [.obliques, .abs], secondary: [.forearms, .traps, .hipAbductors], introWeek: 1, perSide: true, timed: true
@@ -327,17 +385,26 @@ enum Library {
         ],
         focus: [.glutes, .hamstrings, .core],
         motion: Motion(keyframes: [
-            Keyframe(pose: Pose.standing.with {
-                $0.legs(hip: 28, knee: 32)
-                $0.lean = 64
-                $0.arms(fwd: -38, out: -6)
-                $0.bell = .both; $0.hang = .alongArm; $0.legOut = 20
-            }, hold: 0.05, move: 0.45, label: "Hike back"),
-            Keyframe(pose: Pose.standing.with {
-                $0.lean = -2
-                $0.arms(fwd: 82, out: -10)
-                $0.bell = .both; $0.hang = .alongArm; $0.legOut = 20
-            }, hold: 0.15, move: 0.6, label: "Snap hips, bell floats"),
+            Keyframe(pose: swingStance.with {
+                $0.pelvisAt = P3(0, 0.84, -0.27); $0.lean = 62; $0.neck = -28
+                $0.grip(P3(0, 0.78, -0.22))
+            }, hold: 0.05, move: 0.3, label: "Hike back"),
+            Keyframe(pose: swingStance.with {
+                $0.pelvisAt = P3(0, 0.90, -0.12); $0.lean = 40; $0.neck = -18
+                $0.grip(P3(0, 0.95, 0.30))
+            }, hold: 0, move: 0.22, label: "Snap hips"),
+            Keyframe(pose: swingStance.with {
+                $0.pelvisAt = P3(0, 0.93, 0.02); $0.lean = -2
+                $0.grip(P3(0, 1.36, 0.56))
+            }, hold: 0.15, move: 0.35, label: "Bell floats to chest height"),
+            Keyframe(pose: swingStance.with {
+                $0.pelvisAt = P3(0, 0.93, -0.03); $0.lean = 8
+                $0.grip(P3(0, 1.0, 0.38))
+            }, hold: 0, move: 0.3, label: "Let it fall"),
+            Keyframe(pose: swingStance.with {
+                $0.pelvisAt = P3(0, 0.90, -0.10); $0.lean = 30; $0.neck = -12
+                $0.grip(P3(0, 0.85, 0.12))
+            }, hold: 0, move: 0.3, label: "Forearms reach the hips"),
         ]),
         startWeight: 2, repRange: 8...15, repStep: 1,
         category: .ballistic, level: .beginner, primary: [.glutes, .hamstrings], secondary: [.lowerBack, .abs, .forearms, .upperBack, .frontDelts], introWeek: 1
@@ -385,9 +452,15 @@ enum Library {
         safety: ["Only go as high as you can without pinching in the shoulder."],
         focus: [.upperBack, .shoulders],
         motion: Motion(keyframes: [
-            Keyframe(pose: Pose.standing.with { $0.arms(fwd: 0, out: 80, twist: 90, elbow: 90) }, hold: 0.4, move: 1.6, label: "Goal post"),
-            Keyframe(pose: Pose.standing.with { $0.arms(fwd: 0, out: 150, twist: 90, elbow: 30) }, hold: 0.4, move: 1.6, label: "Slide up"),
-        ]),
+            Keyframe(pose: wallAngelStance.with {
+                $0.handL = P3(0.50, 1.84, -0.12); $0.handR = P3(-0.50, 1.84, -0.12)
+                $0.elbowDirL = P3(1, -0.3, -0.3); $0.elbowDirR = P3(-1, -0.3, -0.3)
+            }, hold: 0.4, move: 1.6, label: "Goal post"),
+            Keyframe(pose: wallAngelStance.with {
+                $0.handL = P3(0.44, 2.08, -0.12); $0.handR = P3(-0.44, 2.08, -0.12)
+                $0.elbowDirL = P3(1, 0.3, -0.3); $0.elbowDirR = P3(-1, 0.3, -0.3)
+            }, hold: 0.4, move: 1.6, label: "Slide up"),
+        ], props: [.wall(z: -0.17)]),
         repRange: 6...10, repStep: 2,
         category: .mobility, level: .beginner, primary: [.upperBack, .traps], secondary: [.rearDelts, .chest], introWeek: 1
     )
@@ -407,8 +480,10 @@ enum Library {
         safety: ["Smooth and pain-free."],
         focus: [.upperBack],
         motion: Motion(keyframes: [
-            Keyframe(pose: crossedArms.with { $0.twist = 40 }, hold: 0.6, move: 1.6, label: "Turn left"),
-            Keyframe(pose: crossedArms.with { $0.twist = -40 }, hold: 0.6, move: 1.6, label: "Turn right"),
+            Keyframe(pose: crossedArms(twist: 40), hold: 0.6, move: 0.8, label: "Turn left"),
+            Keyframe(pose: crossedArms(twist: 0), hold: 0, move: 0.8, label: "Through the middle"),
+            Keyframe(pose: crossedArms(twist: -40), hold: 0.6, move: 0.8, label: "Turn right"),
+            Keyframe(pose: crossedArms(twist: 0), hold: 0, move: 0.8, label: "Through the middle"),
         ]),
         repRange: 6...10, repStep: 2,
         category: .mobility, level: .beginner, primary: [.upperBack, .obliques], secondary: [.abs], introWeek: 1
@@ -429,13 +504,11 @@ enum Library {
         safety: ["Stay in a comfortable range."],
         focus: [.upperBack, .neck],
         motion: Motion(keyframes: [
-            Keyframe(pose: Pose.standing.with {
-                $0.legs(hip: 50, knee: 60); $0.lean = 58; $0.curve = 26; $0.neck = 25
-                $0.arms(fwd: -41, out: 2, elbow: 62)
+            Keyframe(pose: catCowStance.with {
+                $0.lean = 55; $0.curve = 26; $0.neck = 25
             }, hold: 0.6, move: 1.6, label: "Cat: round"),
-            Keyframe(pose: Pose.standing.with {
-                $0.legs(hip: 50, knee: 60); $0.lean = 65; $0.curve = -14; $0.neck = -12
-                $0.arms(fwd: -9, out: 2, elbow: 8)
+            Keyframe(pose: catCowStance.with {
+                $0.lean = 58; $0.curve = -14; $0.neck = -12
             }, hold: 0.6, move: 1.6, label: "Cow: open chest"),
         ]),
         repRange: 6...10, repStep: 2,
@@ -459,16 +532,22 @@ enum Library {
         motion: Motion(keyframes: [
             Keyframe(pose: Pose.standing.with {
                 $0.neckTilt = 35
-                $0.armFwdR = -5; $0.armOutR = 12; $0.elbowR = 0
-                $0.armOutL = 140; $0.armTwistL = 90; $0.elbowL = 100
+                $0.handL = P3(0.07, 1.84, 0); $0.elbowDirL = P3(1, 0, 0)
+                $0.handR = P3(-0.23, 0.90, 0); $0.elbowDirR = P3(-1, -0.3, -0.3)
             }, hold: 2.5, move: 1.2, label: "Ear to left shoulder"),
-            Keyframe(pose: Pose.standing, hold: 0.5, move: 1.2, label: "Back to center"),
+            Keyframe(pose: Pose.standing.with {
+                $0.handL = P3(0.23, 0.90, 0); $0.elbowDirL = P3(1, -0.3, -0.3)
+                $0.handR = P3(-0.23, 0.90, 0); $0.elbowDirR = P3(-1, -0.3, -0.3)
+            }, hold: 0.5, move: 1.2, label: "Back to center"),
             Keyframe(pose: Pose.standing.with {
                 $0.neckTilt = -35
-                $0.armFwdL = -5; $0.armOutL = 12; $0.elbowL = 0
-                $0.armOutR = 140; $0.armTwistR = 90; $0.elbowR = 100
+                $0.handR = P3(-0.07, 1.84, 0); $0.elbowDirR = P3(-1, 0, 0)
+                $0.handL = P3(0.23, 0.90, 0); $0.elbowDirL = P3(1, -0.3, -0.3)
             }, hold: 2.5, move: 1.2, label: "Ear to right shoulder"),
-            Keyframe(pose: Pose.standing, hold: 0.5, move: 1.2, label: "Back to center"),
+            Keyframe(pose: Pose.standing.with {
+                $0.handL = P3(0.23, 0.90, 0); $0.elbowDirL = P3(1, -0.3, -0.3)
+                $0.handR = P3(-0.23, 0.90, 0); $0.elbowDirR = P3(-1, -0.3, -0.3)
+            }, hold: 0.5, move: 1.2, label: "Back to center"),
         ]),
         repRange: 20...40, repStep: 5,
         category: .mobility, level: .beginner, primary: [.traps, .neck], introWeek: 1, perSide: true, timed: true
@@ -489,8 +568,14 @@ enum Library {
         safety: ["Easy effort."],
         focus: [.upperBack, .shoulders],
         motion: Motion(keyframes: [
-            Keyframe(pose: Pose.standing.with { $0.arms(fwd: 88, out: -4, elbow: 0) }, hold: 0.4, move: 1.0, label: "Reach forward"),
-            Keyframe(pose: Pose.standing.with { $0.arms(fwd: 15, out: 70, elbow: 95) }, hold: 1.6, move: 1.0, label: "Squeeze back and down"),
+            Keyframe(pose: Pose.standing.with {
+                $0.handL = P3(0.17, 1.50, 0.60); $0.handR = P3(-0.17, 1.50, 0.60)
+                $0.elbowDirL = P3(0.4, -1, 0); $0.elbowDirR = P3(-0.4, -1, 0)
+            }, hold: 0.4, move: 1.0, label: "Reach forward"),
+            Keyframe(pose: Pose.standing.with {
+                $0.handL = P3(0.30, 1.35, 0.20); $0.handR = P3(-0.30, 1.35, 0.20)
+                $0.elbowDirL = P3(1, -0.3, -1); $0.elbowDirR = P3(-1, -0.3, -1)
+            }, hold: 1.6, move: 1.0, label: "Squeeze back and down"),
         ]),
         repRange: 10...15, repStep: 1,
         category: .mobility, level: .beginner, primary: [.upperBack, .rearDelts], secondary: [.traps], introWeek: 1
@@ -498,11 +583,13 @@ enum Library {
 
     // MARK: Hips, thighs, hamstrings and ankles (for long sitting)
 
-    private static let halfKneel = Pose.standing.with {
-        $0.kneel = true
-        $0.hipL = 88; $0.kneeL = 92
-        $0.hipR = 0; $0.kneeR = 92
-        handsOnHips(&$0)
+    /// Half-kneeling with the left foot forward and the right knee on the floor (the right shin lies along the floor behind it).
+    private static func halfKneel(_ pelvis: P3) -> Pose {
+        Pose.standing.with {
+            $0.pelvisAt = pelvis
+            $0.footL = P3(0.10, 0, 0.34)
+            $0.footR = P3(-0.10, 0, -0.55)
+        }
     }
 
     static let hipFlexorStretch = Exercise(
@@ -527,8 +614,8 @@ enum Library {
         safety: ["Pad the kneeling knee. Gentle stretch, not pain."],
         focus: [.quads, .glutes],
         motion: Motion(keyframes: [
-            Keyframe(pose: halfKneel, hold: 0.8, move: 1.4, label: "Tall, squeeze back glute"),
-            Keyframe(pose: halfKneel.with { $0.hipR = -22; $0.hipL = 84; $0.kneeL = 115; $0.lean = -4 }, hold: 2.2, move: 1.4, label: "Hips forward, hold"),
+            Keyframe(pose: halfKneel(P3(0, 0.50, -0.12)).with { handsOnHips(&$0, pelvis: P3(0, 0.50, -0.12)) }, hold: 0.8, move: 1.4, label: "Tall, squeeze back glute"),
+            Keyframe(pose: halfKneel(P3(0, 0.47, 0.02)).with { $0.lean = -4; handsOnHips(&$0, pelvis: P3(0, 0.47, 0.02)) }, hold: 2.2, move: 1.4, label: "Hips forward, hold"),
         ]),
         repRange: 30...45, repStep: 5,
         category: .mobility, level: .beginner, primary: [.quads], secondary: [.glutes, .abs], introWeek: 1, perSide: true, timed: true
@@ -550,14 +637,19 @@ enum Library {
         safety: ["If you can't reach your ankle, loop a towel or strap around it."],
         focus: [.quads],
         motion: Motion(keyframes: [
-            Keyframe(pose: Pose.standing.with { $0.kneeL = 8; $0.armFwdL = 15; $0.armOutL = 30; $0.elbowL = 20 }, hold: 0.5, move: 1.2, label: "Stand tall"),
             Keyframe(pose: Pose.standing.with {
-                $0.kneeL = 8
-                $0.hipR = -8; $0.kneeR = 155
-                $0.armFwdR = -22; $0.armOutR = -6; $0.elbowR = 4
-                $0.armFwdL = 15; $0.armOutL = 30; $0.elbowL = 20
+                $0.pelvisAt = P3(0, 0.93, 0); $0.footL = P3(0.11, 0, 0); $0.footR = P3(-0.11, 0, 0)
+                $0.handL = P3(0.40, 1.15, 0.06); $0.elbowDirL = P3(1, -0.4, -0.2)
+                $0.handR = P3(-0.24, 0.88, 0); $0.elbowDirR = P3(-1, -0.3, -0.3)
+                $0.kneeDir = P3(0, -1, 0.3)
+            }, hold: 0.5, move: 1.2, label: "Stand tall"),
+            Keyframe(pose: Pose.standing.with {
+                $0.pelvisAt = P3(0, 0.93, 0.03); $0.footL = P3(0.11, 0, 0); $0.footR = P3(-0.11, 0.83, -0.24)
+                $0.handL = P3(0.40, 1.15, 0.06); $0.elbowDirL = P3(1, -0.4, -0.2)
+                $0.handR = P3(-0.11, 0.93, -0.24); $0.elbowDirR = P3(-0.4, -0.3, -1)
+                $0.kneeDir = P3(0, -1, 0.3)
             }, hold: 2.5, move: 1.2, label: "Heel to glute, hold"),
-        ]),
+        ], props: [.sideWall(x: 0.46)]),
         repRange: 30...45, repStep: 5,
         category: .mobility, level: .beginner, primary: [.quads], introWeek: 1, perSide: true, timed: true
     )
@@ -581,15 +673,17 @@ enum Library {
         focus: [.hamstrings],
         motion: Motion(keyframes: [
             Keyframe(pose: Pose.standing.with {
-                $0.hipR = 55; $0.kneeR = 5; $0.kneeL = 8
-                $0.arms(fwd: 15, out: 4, elbow: 5)
+                $0.pelvisAt = P3(0, 0.935, -0.02); $0.footL = P3(0.10, 0, 0); $0.footR = P3(-0.10, 0.45, 0.74)
+                $0.handL = P3(0.19, 0.88, 0.05); $0.handR = P3(-0.19, 0.88, 0.05)
+                $0.elbowDirL = P3(1, 0, -0.6); $0.elbowDirR = P3(-1, 0, -0.6)
             }, hold: 0.6, move: 1.6, label: "Heel up, tall"),
             Keyframe(pose: Pose.standing.with {
-                $0.hipR = 55; $0.kneeR = 5; $0.kneeL = 8
-                $0.lean = 35
-                $0.arms(fwd: -6, out: 4, elbow: 8)
+                $0.pelvisAt = P3(0, 0.935, -0.02); $0.footL = P3(0.10, 0, 0); $0.footR = P3(-0.10, 0.45, 0.74)
+                $0.lean = 50; $0.neck = -18
+                $0.handL = P3(0.15, 0.84, 0.14); $0.handR = P3(-0.14, 0.86, 0.26)
+                $0.elbowDirL = P3(1, 0, -0.6); $0.elbowDirR = P3(-1, 0, -0.6)
             }, hold: 2.4, move: 1.4, label: "Hinge forward, flat back"),
-        ]),
+        ], props: [.chair(z: 0.74)]),
         repRange: 30...45, repStep: 5,
         category: .mobility, level: .beginner, primary: [.hamstrings], secondary: [.calves, .lowerBack], introWeek: 1, perSide: true, timed: true
     )
@@ -610,8 +704,14 @@ enum Library {
         safety: ["Pinching at the front of the ankle means you've gone far enough."],
         focus: [.calves],
         motion: Motion(keyframes: [
-            Keyframe(pose: halfKneel.with { $0.lean = 28; $0.arms(fwd: 27, out: -8, elbow: 3); $0.armOutR = -22 }, hold: 0.4, move: 0.9, label: "Rock back"),
-            Keyframe(pose: halfKneel.with { $0.hipR = -20; $0.hipL = 85; $0.kneeL = 110; $0.lean = 33; $0.arms(fwd: 24, out: -8, elbow: 3); $0.armOutR = -22 }, hold: 0.8, move: 0.9, label: "Knee over toes, heel down"),
+            Keyframe(pose: halfKneel(P3(0, 0.46, -0.12)).with {
+                $0.lean = 22; $0.neck = -12; $0.grip(P3(0.10, 0.58, 0.28))
+                $0.elbowDirL = P3(0.5, -0.3, -0.5); $0.elbowDirR = P3(-0.5, -0.3, -0.5)
+            }, hold: 0.4, move: 0.9, label: "Rock back"),
+            Keyframe(pose: halfKneel(P3(0, 0.46, 0.10)).with {
+                $0.lean = 26; $0.neck = -14; $0.grip(P3(0.10, 0.58, 0.46))
+                $0.elbowDirL = P3(0.5, -0.3, -0.5); $0.elbowDirR = P3(-0.5, -0.3, -0.5)
+            }, hold: 0.8, move: 0.9, label: "Knee over toes, heel down"),
         ]),
         repRange: 10...15, repStep: 1,
         category: .mobility, level: .beginner, primary: [.calves], introWeek: 1, perSide: true
@@ -633,13 +733,19 @@ enum Library {
         safety: ["Gentle, steady stretch. No bouncing."],
         focus: [.calves],
         motion: Motion(keyframes: [
-            Keyframe(pose: Pose.standing.with { $0.arms(fwd: 80, out: 8, elbow: 25) }, hold: 0.4, move: 1.3, label: "Hands on the wall"),
             Keyframe(pose: Pose.standing.with {
-                $0.hipL = 25; $0.kneeL = 35; $0.hipR = -22; $0.kneeR = 0
-                $0.lean = 16
-                $0.arms(fwd: 78, out: 8, elbow: 35)
+                $0.pelvisAt = P3(0, 0.81, -0.10); $0.footL = P3(0.10, 0, 0.28); $0.footR = P3(-0.10, 0, -0.55)
+                $0.lean = 22; $0.neck = -10
+                $0.handL = P3(0.19, 1.25, 0.70); $0.handR = P3(-0.19, 1.25, 0.70)
+                $0.elbowDirL = P3(0.5, -1, -0.2); $0.elbowDirR = P3(-0.5, -1, -0.2)
+            }, hold: 0.4, move: 1.3, label: "Hands on the wall"),
+            Keyframe(pose: Pose.standing.with {
+                $0.pelvisAt = P3(0, 0.72, 0.03); $0.footL = P3(0.10, 0, 0.28); $0.footR = P3(-0.10, 0, -0.55)
+                $0.lean = 36; $0.neck = -20
+                $0.handL = P3(0.19, 1.25, 0.70); $0.handR = P3(-0.19, 1.25, 0.70)
+                $0.elbowDirL = P3(0.5, -1, -0.2); $0.elbowDirR = P3(-0.5, -1, -0.2)
             }, hold: 2.5, move: 1.3, label: "Back heel down, lean in"),
-        ]),
+        ], props: [.wall(z: 0.75)]),
         repRange: 30...45, repStep: 5,
         category: .mobility, level: .beginner, primary: [.calves], introWeek: 1, perSide: true, timed: true
     )

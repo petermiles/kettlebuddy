@@ -22,35 +22,56 @@ extension Library {
         "upright_row": "eYcJjTt4-d0",                  // How To: Kettlebell Upright Row, Fitness Lab (0:53)
     ]
 
-    // MARK: Poses shared by the upper-body moves
+    // MARK: Poses shared by the upper-body moves (floor frame, metres; see Pose.swift)
 
-    /// Right arm with the bell resting on the shoulder (the "rack"): elbow by the ribs, forearm nearly vertical.
-    private static func ubRack(_ p: inout Pose) {
-        p.armFwdR = 15; p.armOutR = 4; p.elbowR = 145
-        p.bell = .right
+    /// Standing on both feet, pelvis `y` above the floor, shoulders 0.59 higher.
+    private static func ubStand(_ p: inout Pose, y: Double = 0.92, z: Double = 0, legOut: Double = 6) {
+        p.legOut = legOut
+        p.pelvisAt = P3(0, y, z)
     }
 
-    /// Right arm locked out straight overhead, bell balanced on the back of the forearm.
-    private static func ubOverhead(_ p: inout Pose) {
-        p.armFwdR = 172; p.armOutR = 8; p.elbowR = 4
-        p.bell = .right
+    /// Right hand at the collarbone ("rack"), elbow tucked down in front of the ribs; `sh` = shoulder height.
+    private static func ubRack(_ p: inout Pose, sh: Double) {
+        p.handR = P3(-0.10, sh - 0.06, 0.13)
+        p.elbowDirR = P3(0, -1, 0.4)
+        p.bell = .right; p.hang = .rack
     }
 
-    /// Lying on your back, knees bent and feet flat, left arm resting on the floor beside you.
+    /// Right hand part-way up, passing in front of the face.
+    private static func ubPressMid(_ p: inout Pose, sh: Double) {
+        p.handR = P3(-0.13, sh + 0.30, 0.17)
+        p.elbowDirR = P3(0, -1, 0.4)
+        p.bell = .right; p.hang = .rack
+    }
+
+    /// Right arm locked out straight overhead, biceps by the ear.
+    private static func ubLockout(_ p: inout Pose, sh: Double) {
+        p.handR = P3(-0.15, sh + 0.62, 0.0)
+        p.elbowDirR = P3(0, -1, -0.2)
+        p.bell = .right; p.hang = .rack
+    }
+
+    /// Left (free) hand relaxed at the side, `sh` = shoulder height.
+    private static func ubFreeAtSide(_ p: inout Pose, sh: Double) {
+        p.handL = P3(0.25, sh - 0.61, 0.0)
+        p.elbowDirL = P3(0.3, -1, -0.3)
+    }
+
+    /// Lying on your back, knees bent and feet flat. Pelvis on the floor, shoulders 0.59 behind it (toward -z).
     private static let ubLying = Pose.standing.with {
         $0.bodyPitch = -90
-        $0.hipHeight = 0.11
-        $0.legs(hip: 50, knee: 115)
-        $0.legOut = 8
-        $0.armFwdL = 88; $0.armOutL = 14; $0.elbowL = 5
+        $0.pelvisAt = P3(0, 0.15, 0)
+        $0.footL = P3(0.15, 0, 0.48); $0.footR = P3(-0.15, 0, 0.48)
+        $0.kneeDir = P3(0, 1, 0.2)
     }
 
-    /// Hinged forward with a flat back, as in the deadlift.
+    /// Hinged forward with a flat back, as in the deadlift. Shoulders end up about (±0.19, 1.22, 0.09).
     private static let ubHinge = Pose.standing.with {
-        $0.legs(hip: 25, knee: 32)
-        $0.lean = 62
-        $0.legOut = 12
+        $0.legOut = 8
+        $0.pelvisAt = P3(0, 0.85, -0.30)
+        $0.lean = 70; $0.neck = -40
     }
+
 
     // MARK: Push
 
@@ -80,12 +101,14 @@ extension Library {
         focus: [.arms, .shoulders],
         motion: Motion(keyframes: [
             Keyframe(pose: ubLying.with {
-                $0.armFwdR = 180; $0.armOutR = 6; $0.armTwistR = -90; $0.elbowR = 4
-                $0.bell = .right
+                $0.handR = P3(-0.19, 0.74, -0.58); $0.elbowDirR = P3(-0.4, -1, 0)
+                $0.handL = P3(0.38, 0.06, 0.02); $0.elbowDirL = P3(0.5, -1, 0)
+                $0.bell = .right; $0.hang = .rack
             }, hold: 0.6, move: 1.4, label: "Arm straight up"),
             Keyframe(pose: ubLying.with {
-                $0.armFwdR = 180; $0.armOutR = 100; $0.armTwistR = -90; $0.elbowR = 100
-                $0.bell = .right
+                $0.handR = P3(-0.40, 0.40, -0.37); $0.elbowDirR = P3(-0.4, -1, 0)
+                $0.handL = P3(0.38, 0.06, 0.02); $0.elbowDirL = P3(0.5, -1, 0)
+                $0.bell = .right; $0.hang = .rack
             }, hold: 0.8, move: 1.4, label: "Lower until your arm touches the floor"),
         ]),
         startWeight: 1, repRange: 6...10, repStep: 1,
@@ -122,17 +145,29 @@ extension Library {
         focus: [.shoulders, .arms, .core],
         motion: Motion(keyframes: [
             Keyframe(pose: Pose.standing.with {
-                $0.kneel = true
-                $0.hipL = 88; $0.kneeL = 92; $0.hipR = 0; $0.kneeR = 92
-                $0.armFwdL = -8; $0.armOutL = 28; $0.armTwistL = -45; $0.elbowL = 75
-                ubRack(&$0)
-            }, hold: 0.6, move: 1.5, label: "Bell on your shoulder, tall"),
+                $0.pelvisAt = P3(0, 0.50, 0)
+                $0.footL = P3(0.10, 0, 0.44); $0.footR = P3(-0.10, 0, -0.44)
+                $0.handL = P3(0.21, 0.54, 0.0); $0.elbowDirL = P3(1, 0, -0.4)
+                ubRack(&$0, sh: 1.09)
+            }, hold: 0.6, move: 1.0, label: "Bell on your shoulder, tall"),
             Keyframe(pose: Pose.standing.with {
-                $0.kneel = true
-                $0.hipL = 88; $0.kneeL = 92; $0.hipR = 0; $0.kneeR = 92
-                $0.armFwdL = -8; $0.armOutL = 28; $0.armTwistL = -45; $0.elbowL = 75
-                ubOverhead(&$0)
-            }, hold: 0.8, move: 1.5, label: "Press up, arm by your ear"),
+                $0.pelvisAt = P3(0, 0.50, 0)
+                $0.footL = P3(0.10, 0, 0.44); $0.footR = P3(-0.10, 0, -0.44)
+                $0.handL = P3(0.21, 0.54, 0.0); $0.elbowDirL = P3(1, 0, -0.4)
+                ubPressMid(&$0, sh: 1.09)
+            }, hold: 0.0, move: 0.9, label: "Press up, arm by your ear"),
+            Keyframe(pose: Pose.standing.with {
+                $0.pelvisAt = P3(0, 0.50, 0)
+                $0.footL = P3(0.10, 0, 0.44); $0.footR = P3(-0.10, 0, -0.44)
+                $0.handL = P3(0.21, 0.54, 0.0); $0.elbowDirL = P3(1, 0, -0.4)
+                ubLockout(&$0, sh: 1.09)
+            }, hold: 0.8, move: 0.9, label: "Press up, arm by your ear"),
+            Keyframe(pose: Pose.standing.with {
+                $0.pelvisAt = P3(0, 0.50, 0)
+                $0.footL = P3(0.10, 0, 0.44); $0.footR = P3(-0.10, 0, -0.44)
+                $0.handL = P3(0.21, 0.54, 0.0); $0.elbowDirL = P3(1, 0, -0.4)
+                ubPressMid(&$0, sh: 1.09)
+            }, hold: 0.0, move: 1.0, label: "Bell on your shoulder, tall"),
         ]),
         startWeight: 1, repRange: 5...8, repStep: 1,
         category: .push, level: .beginner,
@@ -166,8 +201,26 @@ extension Library {
         ],
         focus: [.shoulders, .arms, .core],
         motion: Motion(keyframes: [
-            Keyframe(pose: Pose.standing.with { $0.legOut = 10; ubRack(&$0) }, hold: 0.6, move: 1.6, label: "Rack: bell on your shoulder"),
-            Keyframe(pose: Pose.standing.with { $0.legOut = 10; ubOverhead(&$0) }, hold: 0.8, move: 1.6, label: "Press straight up"),
+            Keyframe(pose: Pose.standing.with {
+                ubStand(&$0, y: 0.92)
+                ubFreeAtSide(&$0, sh: 0.92 + 0.59)
+                ubRack(&$0, sh: 1.51)
+            }, hold: 0.6, move: 1.0, label: "Rack: bell on your shoulder"),
+            Keyframe(pose: Pose.standing.with {
+                ubStand(&$0, y: 0.92)
+                ubFreeAtSide(&$0, sh: 0.92 + 0.59)
+                ubPressMid(&$0, sh: 1.51)
+            }, hold: 0.0, move: 0.9, label: "Press straight up"),
+            Keyframe(pose: Pose.standing.with {
+                ubStand(&$0, y: 0.92)
+                ubFreeAtSide(&$0, sh: 0.92 + 0.59)
+                ubLockout(&$0, sh: 1.51)
+            }, hold: 0.8, move: 0.9, label: "Press straight up"),
+            Keyframe(pose: Pose.standing.with {
+                ubStand(&$0, y: 0.92)
+                ubFreeAtSide(&$0, sh: 0.92 + 0.59)
+                ubPressMid(&$0, sh: 1.51)
+            }, hold: 0.0, move: 1.0, label: "Rack: bell on your shoulder"),
         ]),
         startWeight: 1, repRange: 5...8, repStep: 1,
         category: .push, level: .intermediate,
@@ -201,14 +254,31 @@ extension Library {
         ],
         focus: [.shoulders, .arms, .quads],
         motion: Motion(keyframes: [
-            Keyframe(pose: Pose.standing.with { $0.legOut = 10; ubRack(&$0) }, hold: 0.5, move: 0.9, label: "Rack, stand tall"),
             Keyframe(pose: Pose.standing.with {
-                $0.legs(hip: 28, knee: 48)
-                $0.lean = 8
-                $0.legOut = 10
-                ubRack(&$0)
+                ubStand(&$0, y: 0.92, z: 0)
+                ubFreeAtSide(&$0, sh: 0.92 + 0.59)
+                ubRack(&$0, sh: 1.51)
+            }, hold: 0.5, move: 0.9, label: "Rack, stand tall"),
+            Keyframe(pose: Pose.standing.with {
+                ubStand(&$0, y: 0.80, z: -0.05)
+                ubFreeAtSide(&$0, sh: 0.80 + 0.59)
+                ubRack(&$0, sh: 1.39)
             }, hold: 0.2, move: 0.5, label: "Short dip, torso upright"),
-            Keyframe(pose: Pose.standing.with { $0.legOut = 10; ubOverhead(&$0) }, hold: 0.8, move: 0.7, label: "Drive up, punch it overhead"),
+            Keyframe(pose: Pose.standing.with {
+                ubStand(&$0, y: 0.92, z: 0)
+                ubFreeAtSide(&$0, sh: 0.92 + 0.59)
+                ubPressMid(&$0, sh: 1.51)
+            }, hold: 0.0, move: 0.35, label: "Drive up, punch it overhead"),
+            Keyframe(pose: Pose.standing.with {
+                ubStand(&$0, y: 0.92, z: 0)
+                ubFreeAtSide(&$0, sh: 0.92 + 0.59)
+                ubLockout(&$0, sh: 1.51)
+            }, hold: 0.8, move: 0.5, label: "Drive up, punch it overhead"),
+            Keyframe(pose: Pose.standing.with {
+                ubStand(&$0, y: 0.92, z: 0)
+                ubFreeAtSide(&$0, sh: 0.92 + 0.59)
+                ubPressMid(&$0, sh: 1.51)
+            }, hold: 0.0, move: 0.9, label: "Rack, stand tall"),
         ]),
         startWeight: 1, repRange: 5...8, repStep: 1,
         category: .push, level: .intermediate,
@@ -243,14 +313,16 @@ extension Library {
         focus: [.shoulders, .arms, .core],
         motion: Motion(keyframes: [
             Keyframe(pose: Pose.standing.with {
-                $0.legOut = 10
-                $0.armFwdR = 20; $0.armOutR = 4; $0.elbowR = 150
-                $0.bell = .right; $0.hang = .alongArm
+                ubStand(&$0)
+                ubFreeAtSide(&$0, sh: 1.51)
+                $0.handR = P3(-0.13, 1.55, 0.12); $0.elbowDirR = P3(0, -1, 0.4)
+                $0.bell = .right; $0.hang = .bottomsUp
             }, hold: 0.7, move: 1.8, label: "Bell upside down at your shoulder"),
             Keyframe(pose: Pose.standing.with {
-                $0.legOut = 10
-                $0.armFwdR = 172; $0.armOutR = 8; $0.elbowR = 4
-                $0.bell = .right; $0.hang = .alongArm
+                ubStand(&$0)
+                ubFreeAtSide(&$0, sh: 1.51)
+                $0.handR = P3(-0.15, 2.13, 0.0); $0.elbowDirR = P3(0, -1, -0.2)
+                $0.bell = .right; $0.hang = .bottomsUp
             }, hold: 1.0, move: 1.8, label: "Press up slowly, bell steady"),
         ]),
         startWeight: 0, repRange: 3...6, repStep: 1,
@@ -285,13 +357,25 @@ extension Library {
         focus: [.arms, .core],
         motion: Motion(keyframes: [
             Keyframe(pose: Pose.standing.with {
-                $0.arms(fwd: 172, out: -20, elbow: 4)
-                $0.bell = .both; $0.legOut = 10
-            }, hold: 0.6, move: 1.5, label: "Bell overhead, arms straight"),
+                ubStand(&$0, legOut: 8)
+                $0.grip(P3(0, 2.12, 0.0)); $0.bell = .both
+                $0.elbowDirL = P3(0.3, 1, 0); $0.elbowDirR = P3(-0.3, 1, 0)
+            }, hold: 0.6, move: 1.0, label: "Bell overhead, arms straight"),
             Keyframe(pose: Pose.standing.with {
-                $0.arms(fwd: 172, out: -20, elbow: 140)
-                $0.bell = .both; $0.legOut = 10
-            }, hold: 0.7, move: 1.5, label: "Elbows bend, bell behind your head"),
+                ubStand(&$0, legOut: 8)
+                $0.grip(P3(0, 1.95, -0.25)); $0.bell = .both
+                $0.elbowDirL = P3(0.3, 1, 0); $0.elbowDirR = P3(-0.3, 1, 0)
+            }, hold: 0.0, move: 0.6, label: "Elbows bend, bell behind your head"),
+            Keyframe(pose: Pose.standing.with {
+                ubStand(&$0, legOut: 8)
+                $0.grip(P3(0, 1.62, -0.2)); $0.bell = .both
+                $0.elbowDirL = P3(0.3, 1, 0); $0.elbowDirR = P3(-0.3, 1, 0)
+            }, hold: 0.7, move: 0.6, label: "Elbows bend, bell behind your head"),
+            Keyframe(pose: Pose.standing.with {
+                ubStand(&$0, legOut: 8)
+                $0.grip(P3(0, 1.95, -0.25)); $0.bell = .both
+                $0.elbowDirL = P3(0.3, 1, 0); $0.elbowDirR = P3(-0.3, 1, 0)
+            }, hold: 0.0, move: 1.0, label: "Bell overhead, arms straight"),
         ]),
         startWeight: 1, repRange: 8...12, repStep: 2,
         category: .push, level: .beginner,
@@ -327,12 +411,12 @@ extension Library {
         focus: [.upperBack, .arms],
         motion: Motion(keyframes: [
             Keyframe(pose: ubHinge.with {
-                $0.arms(fwd: 0, out: -9, elbow: 4)
-                $0.bell = .both
+                $0.grip(P3(0, 0.62, 0.12)); $0.bell = .both
+                $0.elbowDirL = P3(0.3, -1, -0.3); $0.elbowDirR = P3(-0.3, -1, -0.3)
             }, hold: 0.5, move: 1.2, label: "Arms long, flat back"),
             Keyframe(pose: ubHinge.with {
-                $0.arms(fwd: -50, out: 0, elbow: 65)
-                $0.bell = .both
+                $0.grip(P3(0, 0.92, 0.07)); $0.bell = .both
+                $0.elbowDirL = P3(0.3, 0.4, -1); $0.elbowDirR = P3(-0.3, 0.4, -1)
             }, hold: 0.8, move: 1.3, label: "Elbows back, squeeze shoulder blades"),
         ]),
         startWeight: 2, repRange: 8...12, repStep: 2,
@@ -367,13 +451,13 @@ extension Library {
         focus: [.upperBack, .arms, .core],
         motion: Motion(keyframes: [
             Keyframe(pose: ubHinge.with {
-                $0.armFwdL = -38; $0.armOutL = 12; $0.elbowL = 25
-                $0.armFwdR = 0; $0.armOutR = 6; $0.elbowR = 0
+                $0.handL = P3(0.12, 0.72, -0.12); $0.elbowDirL = P3(1, 0, -0.3)
+                $0.handR = P3(-0.19, 0.60, 0.09); $0.elbowDirR = P3(-0.3, -1, -0.3)
                 $0.bell = .right
             }, hold: 0.4, move: 1.0, label: "Arm long, torso level"),
             Keyframe(pose: ubHinge.with {
-                $0.armFwdL = -38; $0.armOutL = 12; $0.elbowL = 25
-                $0.armFwdR = -55; $0.armOutR = 8; $0.elbowR = 55
+                $0.handL = P3(0.12, 0.72, -0.12); $0.elbowDirL = P3(1, 0, -0.3)
+                $0.handR = P3(-0.13, 0.93, 0.05); $0.elbowDirR = P3(-0.3, 0.4, -1)
                 $0.bell = .right
             }, hold: 0.8, move: 1.3, label: "Elbow to hip pocket"),
         ]),
@@ -409,12 +493,14 @@ extension Library {
         focus: [.arms],
         motion: Motion(keyframes: [
             Keyframe(pose: Pose.standing.with {
-                $0.arms(fwd: 4, out: -9, elbow: 4)
-                $0.bell = .both; $0.legOut = 12
+                ubStand(&$0, legOut: 8)
+                $0.grip(P3(0, 0.90, 0.10)); $0.bell = .both
+                $0.elbowDirL = P3(0.3, -1, -0.3); $0.elbowDirR = P3(-0.3, -1, -0.3)
             }, hold: 0.5, move: 1.4, label: "Arms straight, elbows by your ribs"),
             Keyframe(pose: Pose.standing.with {
-                $0.arms(fwd: 8, out: -18, elbow: 140)
-                $0.bell = .both; $0.legOut = 12
+                ubStand(&$0, legOut: 8)
+                $0.grip(P3(0, 1.38, 0.22)); $0.bell = .both
+                $0.elbowDirL = P3(0.3, -1, -0.2); $0.elbowDirR = P3(-0.3, -1, -0.2)
             }, hold: 0.7, move: 1.4, label: "Curl to your chest, squeeze"),
         ]),
         startWeight: 1, repRange: 8...12, repStep: 2,
@@ -449,13 +535,21 @@ extension Library {
         focus: [.upperBack, .arms, .core],
         motion: Motion(keyframes: [
             Keyframe(pose: ubLying.with {
-                $0.arms(fwd: 178, out: -12, elbow: 12)
-                $0.bell = .both
-            }, hold: 0.6, move: 1.6, label: "Bell over your chest"),
+                $0.grip(P3(0, 0.78, -0.58), width: 0.14); $0.bell = .both
+                $0.elbowDirL = P3(1, 0.5, 0); $0.elbowDirR = P3(-1, 0.5, 0)
+            }, hold: 0.6, move: 0.8, label: "Bell over your chest"),
             Keyframe(pose: ubLying.with {
-                $0.arms(fwd: 240, out: -12, elbow: 20)
-                $0.bell = .both
-            }, hold: 0.8, move: 1.8, label: "Arc back, ribs down"),
+                $0.grip(P3(0, 0.68, -0.88), width: 0.14); $0.bell = .both
+                $0.elbowDirL = P3(1, 0.5, 0); $0.elbowDirR = P3(-1, 0.5, 0)
+            }, hold: 0.0, move: 0.9, label: "Arc back, ribs down"),
+            Keyframe(pose: ubLying.with {
+                $0.grip(P3(0, 0.32, -1.15), width: 0.14); $0.bell = .both
+                $0.elbowDirL = P3(1, 0.5, 0); $0.elbowDirR = P3(-1, 0.5, 0)
+            }, hold: 0.8, move: 0.9, label: "Arc back, ribs down"),
+            Keyframe(pose: ubLying.with {
+                $0.grip(P3(0, 0.68, -0.88), width: 0.14); $0.bell = .both
+                $0.elbowDirL = P3(1, 0.5, 0); $0.elbowDirR = P3(-1, 0.5, 0)
+            }, hold: 0.0, move: 0.8, label: "Bell over your chest"),
         ]),
         startWeight: 1, repRange: 6...10, repStep: 1,
         category: .pull, level: .beginner,
@@ -489,12 +583,14 @@ extension Library {
         focus: [.shoulders, .neck, .arms],
         motion: Motion(keyframes: [
             Keyframe(pose: Pose.standing.with {
-                $0.arms(fwd: 8, out: -9, elbow: 4)
-                $0.bell = .both; $0.legOut = 10
+                ubStand(&$0, legOut: 8)
+                $0.grip(P3(0, 0.90, 0.10), width: 0.14); $0.bell = .both
+                $0.elbowDirL = P3(0.5, -1, -0.2); $0.elbowDirR = P3(-0.5, -1, -0.2)
             }, hold: 0.5, move: 1.3, label: "Arms straight, shoulders down"),
             Keyframe(pose: Pose.standing.with {
-                $0.arms(fwd: 45, out: 32, twist: 180, elbow: 100)
-                $0.bell = .both; $0.legOut = 10
+                ubStand(&$0, legOut: 8)
+                $0.grip(P3(0, 1.25, 0.17), width: 0.14); $0.bell = .both
+                $0.elbowDirL = P3(1, 0.2, 0); $0.elbowDirR = P3(-1, 0.2, 0)
             }, hold: 0.8, move: 1.3, label: "Elbows lead, to lower chest"),
         ]),
         startWeight: 1, repRange: 6...10, repStep: 1,
