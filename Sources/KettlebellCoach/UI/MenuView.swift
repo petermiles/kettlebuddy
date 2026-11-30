@@ -5,7 +5,7 @@ struct MenuView: View {
     let scheduler: Scheduler
     let updateCheckIn: () -> Void
     let restore: () -> Void
-    @Environment(\.openWindow) private var openWindow
+    let openDashboard: () -> Void
 
     var body: some View {
         let now = Date()
@@ -86,8 +86,7 @@ struct MenuView: View {
                 Button("Start next snack now") { scheduler.startNow() }
                     .disabled(scheduler.nextOpenSlot() == nil || scheduler.overlayVisible)
                 Button("Open dashboard") {
-                    openWindow(id: "dashboard")
-                    NSApp.activate(ignoringOtherApps: true)
+                    openDashboard()
                 }
                 Spacer()
                 Button("Quit") { NSApp.terminate(nil) }

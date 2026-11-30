@@ -86,6 +86,27 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
     }
 
+    /// `open -a KettlebellCoach` (or double-clicking the app) brings up the dashboard.
+    func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
+        openDashboard()
+        return false
+    }
+
+    private var dashboard: NSWindow?
+
+    func openDashboard() {
+        if dashboard == nil {
+            let w = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 1200, height: 860), styleMask: [.titled, .closable, .miniaturizable, .resizable], backing: .buffered, defer: false)
+            w.title = "Kettlebell Coach"
+            w.isReleasedWhenClosed = false
+            w.contentView = NSHostingView(rootView: DashboardView(store: store, scheduler: scheduler, startSlot: startSlot, updateCheckIn: updateCheckIn))
+            w.center()
+            dashboard = w
+        }
+        dashboard?.makeKeyAndOrderFront(nil)
+        NSApp.activate(ignoringOtherApps: true)
+    }
+
     func startSlot(_ slot: Slot) {
         scheduler.start(slot)
     }
@@ -112,16 +133,11 @@ struct KettlebellCoachApp: App {
 
     var body: some Scene {
         MenuBarExtra {
-            MenuView(store: delegate.store, scheduler: delegate.scheduler, updateCheckIn: delegate.updateCheckIn, restore: delegate.restoreOverlay)
+            MenuView(store: delegate.store, scheduler: delegate.scheduler, updateCheckIn: delegate.updateCheckIn, restore: delegate.restoreOverlay, openDashboard: delegate.openDashboard)
         } label: {
             MenuLabel(store: delegate.store)
         }
         .menuBarExtraStyle(.window)
-
-        Window("Kettlebell Coach", id: "dashboard") {
-            DashboardView(store: delegate.store, scheduler: delegate.scheduler, startSlot: delegate.startSlot, updateCheckIn: delegate.updateCheckIn)
-        }
-        .defaultSize(width: 1200, height: 820)
     }
 }
 
