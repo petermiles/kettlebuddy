@@ -2,7 +2,7 @@
 
 A macOS menu bar app that gets you off your chair and swinging a kettlebell during the workday, and teaches you how to do it if you've never touched one.
 
-Every hour on weekdays (9 to 5 by default) it takes over the screen with a short "exercise snack": 2 to 5 minutes of kettlebell strength work, upper-back and neck mobility, leg mobility, or technique practice. You can start it, snooze it, minimize it for a couple of minutes or skip it with a reason, but you can't ignore it. It waits while your microphone or camera is in use and shows up after the call.
+Every hour on weekdays (9 to 5 by default) it opens a short "exercise snack" in a window that stays in front of your other apps: 2 to 5 minutes of kettlebell strength work, upper-back and neck mobility, leg mobility, or technique practice. It's an ordinary Mac window (move it, resize it, go full screen, ⌘M), and its screens scale to fit any display. You can start it, snooze it, minimize it for a couple of minutes or skip it with a reason, but you can't ignore it: closing or minimizing it brings it back after two minutes. It waits while your microphone or camera is in use and shows up after the call.
 
 **Watch the 53-second tour:** [media/kettlebell-buddy.mp4](media/kettlebell-buddy.mp4)
 
@@ -42,7 +42,7 @@ This builds a release app into `~/Applications/KettlebellBuddy.app` and adds a L
 
 ```sh
 swift build
-.build/debug/KettlebellCoach --snack SA --windowed --mute    # a snack in a normal window
+.build/debug/KettlebellCoach --snack SA --mute --window-size 1280x800   # a snack now, at a given window size
 .build/debug/KettlebellCoach --dashboard --tab 0             # the dashboard without the scheduler
 .build/debug/KettlebellCoach --render kb_deadlift,windmill /tmp/poses   # pose contact sheets, then quits
 ```

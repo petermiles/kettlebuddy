@@ -859,23 +859,3 @@ private struct ThickProgressBar: View {
         .frame(height: 8)
     }
 }
-
-/// Shown on every other display while a snack is open.
-struct BlockerView: View {
-    let minimize: () -> Void
-
-    var body: some View {
-        ZStack {
-            Color(white: 0.08).ignoresSafeArea()
-            VStack(spacing: 12) {
-                Image(systemName: "dumbbell.fill").font(.system(size: 64))
-                Text("Kettlebell snack time").font(.largeTitle.bold())
-                Text("It's waiting on your main display.")
-                    .font(.system(size: 20))
-                    .foregroundStyle(Color.white.opacity(0.75))
-            }
-            .foregroundStyle(.white)
-        }
-        .overlay(alignment: .topTrailing) { MinimizeButton(minimize: minimize) }
-    }
-}

@@ -46,7 +46,9 @@ struct PlateDiagram: View {
     private var legend: some View {
         VStack(alignment: .leading, spacing: 8) {
             Label("Orange plates lift with the bell", systemImage: "circle.fill").foregroundStyle(.orange)
+                .fixedSize(horizontal: false, vertical: true)
             Label("Dashed plates stay in the base", systemImage: "circle.dashed").foregroundStyle(Self.mutedText)
+                .fixedSize(horizontal: false, vertical: true)
             Text("Frame alone is \(Kettlebell.label(0)). Check the dial clicks fully into place before you lift.")
                 .font(.system(size: 14))
                 .foregroundStyle(Self.mutedText)

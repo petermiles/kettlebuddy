@@ -49,7 +49,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         }
         if CommandLine.arguments.contains("--dashboard") {
             // Debug: open the dashboard in a plain window (no scheduler).
-            let w = NSWindow(contentRect: NSRect(x: 80, y: 80, width: 1200, height: 860), styleMask: [.titled, .closable, .resizable], backing: .buffered, defer: false)
+            let size = OverlayController.debugSize ?? NSSize(width: 1200, height: 860)
+            let w = NSWindow(contentRect: NSRect(origin: NSPoint(x: 80, y: 80), size: size), styleMask: [.titled, .closable, .resizable], backing: .buffered, defer: false)
             w.title = "Kettlebell Buddy"
             w.contentView = NSHostingView(rootView: DashboardView(store: store, scheduler: scheduler, startSlot: { _ in }, startWorkout: { _ in }, startCustom: { _ in }, updateCheckIn: {}))
             w.makeKeyAndOrderFront(nil)
@@ -59,9 +60,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         }
 
         // Debug: `KettlebellCoach --snack SA` opens that snack now (SA/SB/SC strength, K1/K2 skill, M1-M3 mobility;
-        // add --swings for the week-3+ versions, --windowed for a normal window, --exercise ID for one move,
-        // --checkin to fill in a throwaway check-in first and see the snack tailored). Nothing is saved.
-        overlay.windowed = args.contains("--windowed")
+        // add --swings for the week-3+ versions, --exercise ID for one move, --checkin to fill in a throwaway
+        // check-in first and see the snack tailored). Nothing is saved.
         if let i = args.firstIndex(of: "--snack"), i + 1 < args.count {
             let code = args[i + 1]
             let show: (CheckIn?) -> Void = { [weak self] checkIn in
@@ -142,10 +142,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
     /// Opens or raises the dashboard. With a `tab`, the window's content is rebuilt so it opens on that tab.
     func showDashboard(tab: DashboardView.Tab? = nil) {
         let isNew = dashboard == nil
-        let w = dashboard ?? NSWindow(contentRect: NSRect(x: 0, y: 0, width: 1200, height: 860), styleMask: [.titled, .closable, .miniaturizable, .resizable], backing: .buffered, defer: false)
+        let visible = (NSScreen.main ?? NSScreen.screens[0]).visibleFrame
+        let size = NSSize(width: min(1200, visible.width * 0.92), height: min(860, visible.height * 0.92))
+        let w = dashboard ?? NSWindow(contentRect: NSRect(origin: .zero, size: size), styleMask: [.titled, .closable, .miniaturizable, .resizable], backing: .buffered, defer: false)
         if isNew {
             w.title = "Kettlebell Buddy"
             w.isReleasedWhenClosed = false
+            w.collectionBehavior = [.fullScreenPrimary]
             w.center()
             dashboard = w
         }
@@ -174,12 +177,31 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         snackMenu.addItem(menuItem("Start Next Snack", #selector(startNextSnack), key: "n", target: self))
         snackMenu.addItem(menuItem("Check In…", #selector(checkInFromMenu), target: self))
 
-        // Nil targets: Close and Minimize act on whichever window is key.
-        let windowMenu = NSMenu(title: "Window")
-        windowMenu.addItem(menuItem("Close", #selector(NSWindow.performClose(_:)), key: "w"))
-        windowMenu.addItem(menuItem("Minimize", #selector(NSWindow.performMiniaturize(_:)), key: "m"))
+        // Nil targets go to whichever window or text field is focused, like any Mac app.
+        let editMenu = NSMenu(title: "Edit")
+        editMenu.addItem(menuItem("Undo", Selector(("undo:")), key: "z"))
+        let redo = menuItem("Redo", Selector(("redo:")), key: "z")
+        redo.keyEquivalentModifierMask = [.command, .shift]
+        editMenu.addItem(redo)
+        editMenu.addItem(.separator())
+        editMenu.addItem(menuItem("Cut", #selector(NSText.cut(_:)), key: "x"))
+        editMenu.addItem(menuItem("Copy", #selector(NSText.copy(_:)), key: "c"))
+        editMenu.addItem(menuItem("Paste", #selector(NSText.paste(_:)), key: "v"))
+        editMenu.addItem(menuItem("Select All", #selector(NSText.selectAll(_:)), key: "a"))
 
-        for submenu in [appMenu, snackMenu, windowMenu] {
+        let viewMenu = NSMenu(title: "View")
+        let fullScreen = menuItem("Enter Full Screen", #selector(NSWindow.toggleFullScreen(_:)), key: "f")
+        fullScreen.keyEquivalentModifierMask = [.command, .control]
+        viewMenu.addItem(fullScreen)
+
+        let windowMenu = NSMenu(title: "Window")
+        windowMenu.addItem(menuItem("Minimize", #selector(NSWindow.performMiniaturize(_:)), key: "m"))
+        windowMenu.addItem(menuItem("Zoom", #selector(NSWindow.performZoom(_:))))
+        windowMenu.addItem(menuItem("Close", #selector(NSWindow.performClose(_:)), key: "w"))
+        windowMenu.addItem(.separator())
+        windowMenu.addItem(menuItem("Bring All to Front", #selector(NSApplication.arrangeInFront(_:)), target: NSApp))
+
+        for submenu in [appMenu, editMenu, viewMenu, snackMenu, windowMenu] {
             let item = NSMenuItem(title: submenu.title, action: nil, keyEquivalent: "")
             item.submenu = submenu
             main.addItem(item)
@@ -199,15 +221,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
     @objc private func startNextSnack() { scheduler.startNow() }
     @objc private func checkInFromMenu() { updateCheckIn() }
 
-    /// The overlay is a borderless window that handles ⌘M itself (Minimize = "give me a moment"), so the Window
-    /// menu's Close and Minimize step aside unless the key window is an ordinary titled one.
     func validateMenuItem(_ item: NSMenuItem) -> Bool {
-        guard let action = item.action else { return true }
-        switch action {
+        switch item.action {
         case #selector(startNextSnack): return scheduler.nextOpenSlot() != nil && !scheduler.overlayVisible
         case #selector(checkInFromMenu): return !scheduler.overlayVisible
-        case #selector(NSWindow.performClose(_:)): return NSApp.keyWindow?.styleMask.contains(.closable) == true
-        case #selector(NSWindow.performMiniaturize(_:)): return NSApp.keyWindow?.styleMask.contains(.miniaturizable) == true
         default: return true
         }
     }
