@@ -30,46 +30,93 @@ extension Library {
 
     // MARK: Poses shared by several lower-body moves
 
-    /// A swing-family position with the bell in `hand` (the other arm stays out of the way).
-    /// `top`: hips snapped through and the bell floating at chest height; otherwise the hike, bell back between the thighs.
-    /// `reach`: the free hand reaches in toward the bell (hand-to-hand switch).
-    /// The working arm tucks in a little so the bell travels near the centre line.
-    private static func lbSwing(top: Bool, hand: BellHold, reach: Bool = false) -> Pose {
-        Pose.standing.with { p in
-            p.legOut = 20
-            if top {
-                p.lean = -2
-            } else {
-                p.legs(hip: 28, knee: 32)
-                p.lean = 64
-            }
-            let workFwd: Double = top ? 82 : -38
-            let workOut: Double = top ? -8 : -20
-            let freeFwd: Double = top ? (reach ? 70 : 5) : -10
-            let freeOut: Double = (top && reach) ? -10 : 32
-            if hand == .left {
-                p.armFwdL = workFwd; p.armOutL = workOut
-                p.armFwdR = freeFwd; p.armOutR = freeOut
-            } else {
-                p.armFwdR = workFwd; p.armOutR = workOut
-                p.armFwdL = freeFwd; p.armOutL = freeOut
-            }
-            p.bell = hand
-            p.hang = .alongArm
+    // Every move here runs on IK: `lbBody` places the pelvis and the feet, hands are targets in the floor frame.
+
+    /// A floor-frame point fixed to the torso. `local` is in the spine's frame at the base of the ribcage
+    /// (x left, y up the spine, z forward); the shoulders sit at (±0.19, 0.27, 0). Mirrors the rig's spine:
+    /// 0.08 above the pelvis, 0.24 up to the ribcage, half the lean at each joint.
+    private static func lbTorso(_ pelvis: P3, lean: Double, curve: Double = 0, pitch: Double = 0, _ local: P3) -> P3 {
+        func tilt(_ deg: Double, _ v: P3) -> P3 {
+            let a = deg * .pi / 180
+            return P3(v.x, v.y * cos(a) - v.z * sin(a), v.y * sin(a) + v.z * cos(a))
+        }
+        let mid = pitch + lean / 2
+        return pelvis + tilt(pitch, P3(0, 0.08, 0)) + tilt(mid, P3(0, 0.24, 0)) + tilt(mid + lean / 2 + curve, local)
+    }
+
+    /// Pelvis, torso lean (head looks ahead) and both feet. Feet are floor points under the ankles.
+    private static func lbBody(_ pelvis: P3, lean: Double = 0,
+                               footL: P3 = P3(0.12, 0, 0), footR: P3 = P3(-0.12, 0, 0)) -> Pose {
+        Pose.standing.with {
+            $0.pelvisAt = pelvis; $0.lean = lean; $0.neck = -0.4 * lean
+            $0.footL = footL; $0.footR = footR
         }
     }
 
-    /// Bell racked at the right shoulder: elbow tucked to the ribs, fist by the collarbone, left arm out for balance.
-    private static let lbRack = Pose.standing.with {
-        $0.armFwdR = 4; $0.armOutR = -4; $0.elbowR = 138
-        $0.armFwdL = 8; $0.armOutL = 30
-        $0.bell = .right
+    private enum SwingStage { case hike, rise, top, drop }
+
+    /// The swing family's body and working arm (`hand`) at one stage of the ballistic arc. The free arm goes out to
+    /// the side for balance unless `freeArm` is false (the caller then targets it). `elbow` sets the working elbow.
+    private static func lbSwing(_ stage: SwingStage, hand: BellHold, elbow: P3? = nil, freeArm: Bool = true) -> Pose {
+        let s: Double = hand == .left ? 1 : -1
+        let feet = (P3(0.26, 0, 0), P3(-0.26, 0, 0))
+        let body: Pose
+        let at: P3
+        switch stage {
+        case .hike: // hips back, bell high between the thighs behind the knees
+            body = lbBody(P3(0, 0.68, -0.28), lean: 62, footL: feet.0, footR: feet.1)
+            at = P3(0.04, 0.54, -0.15)
+        case .rise: // hips driving through, bell passing the knees
+            body = lbBody(P3(0, 0.86, -0.06), lean: 25, footL: feet.0, footR: feet.1)
+            at = P3(0.10, 0.86, 0.32)
+        case .top: // standing tall, glutes tight, bell floating at chest height
+            body = lbBody(P3(0, 0.925, 0.03), lean: -2, footL: feet.0, footR: feet.1)
+            at = P3(0.12, 1.38, 0.62)
+        case .drop: // bell falling back, arm straight, hips starting to hinge
+            body = lbBody(P3(0, 0.80, -0.14), lean: 38, footL: feet.0, footR: feet.1)
+            at = P3(0.10, 0.72, 0.20)
+        }
+        return body.with {
+            let h = P3(s * at.x, at.y, at.z)
+            if hand == .left { $0.handL = h; $0.elbowDirL = elbow } else { $0.handR = h; $0.elbowDirR = elbow }
+            $0.bell = hand; $0.hang = .alongArm
+            if freeArm {
+                if hand == .left { $0.armFwdR = 0; $0.armOutR = 40 } else { $0.armFwdL = 0; $0.armOutL = 40 }
+            }
+        }
     }
 
-    /// Bell at the chest by the horns, as in the goblet squat.
-    private static let lbGoblet = Pose.standing.with {
-        $0.arms(fwd: 20, out: -18, elbow: 130)
-        $0.bell = .both
+    /// `free` hand (not holding the bell) hovering out to the side at about shoulder height.
+    private static func lbFreeHand(_ pose: Pose, _ free: BellHold) -> Pose {
+        let s: Double = free == .left ? 1 : -1
+        return pose.with {
+            let at = lbTorso($0.pelvisAt ?? P3(0, 0.9, 0), lean: $0.lean, P3(s * 0.60, -0.18, 0.04))
+            if free == .left { $0.handL = at; $0.elbowDirL = P3(1, -1, -0.3) } else { $0.handR = at; $0.elbowDirR = P3(-1, -1, -0.3) }
+        }
+    }
+
+    /// Both hands on one handle at `at`, bell hanging from them.
+    private static func lbHold(_ pose: Pose, _ at: P3) -> Pose {
+        pose.with { $0.grip(at); $0.bell = .both; $0.hang = .hanging }
+    }
+
+    /// Bell racked at the right shoulder: elbow tucked to the ribs, fist by the collarbone, left arm out for balance.
+    private static func lbRack(_ pose: Pose) -> Pose {
+        pose.with {
+            $0.handR = lbTorso($0.pelvisAt ?? P3(0, 0.9, 0), lean: $0.lean, P3(-0.12, 0.14, 0.15))
+            $0.elbowDirR = P3(-0.15, -1, -0.1)
+            $0.armFwdL = 8; $0.armOutL = 35
+            $0.bell = .right; $0.hang = .rack
+        }
+    }
+
+    /// Bell at the chest by the horns, elbows down (the goblet hold).
+    private static func lbGoblet(_ pose: Pose) -> Pose {
+        pose.with {
+            $0.grip(lbTorso($0.pelvisAt ?? P3(0, 0.9, 0), lean: $0.lean, P3(0, 0.16, 0.2)), width: 0.1)
+            $0.elbowDirL = P3(0.4, -1, -0.1); $0.elbowDirR = P3(-0.4, -1, -0.1)
+            $0.bell = .both; $0.hang = .hanging
+        }
     }
 
     // MARK: Ballistics
@@ -101,8 +148,10 @@ extension Library {
         ],
         focus: [.glutes, .hamstrings, .core],
         motion: Motion(keyframes: [
-            Keyframe(pose: lbSwing(top: false, hand: .right), hold: 0.1, move: 0.5, label: "Hike back"),
-            Keyframe(pose: lbSwing(top: true, hand: .right), hold: 0.2, move: 0.6, label: "Snap hips, bell floats"),
+            Keyframe(pose: lbSwing(.hike, hand: .right), hold: 0.1, move: 0.35, label: "Hike back"),
+            Keyframe(pose: lbSwing(.rise, hand: .right), hold: 0, move: 0.2, label: "Snap hips"),
+            Keyframe(pose: lbSwing(.top, hand: .right), hold: 0.15, move: 0.3, label: "Bell floats"),
+            Keyframe(pose: lbSwing(.drop, hand: .right), hold: 0, move: 0.3, label: "Let it fall"),
         ]),
         startWeight: 2, repRange: 6...12, repStep: 2,
         category: .ballistic, level: .beginner,
@@ -137,10 +186,38 @@ extension Library {
         ],
         focus: [.glutes, .hamstrings, .core],
         motion: Motion(keyframes: [
-            Keyframe(pose: lbSwing(top: false, hand: .right), hold: 0.1, move: 0.5, label: "Hike back"),
-            Keyframe(pose: lbSwing(top: true, hand: .right, reach: true), hold: 0.25, move: 0.6, label: "Bell floats, other hand reaches in"),
-            Keyframe(pose: lbSwing(top: true, hand: .left, reach: true), hold: 0.25, move: 0.3, label: "Catch it with the other hand"),
-            Keyframe(pose: lbSwing(top: false, hand: .left), hold: 0.1, move: 0.6, label: "Hike back"),
+            // Right hand holds, left reaches in at the float, then the left hand holds.
+            Keyframe(pose: lbFreeHand(lbSwing(.hike, hand: .right, freeArm: false), .left), hold: 0.05, move: 0.3, label: "Hike back"),
+            Keyframe(pose: lbFreeHand(lbSwing(.rise, hand: .right, freeArm: false), .left), hold: 0, move: 0.2, label: "Snap hips"),
+            Keyframe(pose: lbSwing(.top, hand: .right, freeArm: false).with {
+                $0.handR = P3(-0.02, 1.38, 0.60); $0.handL = P3(0.15, 1.34, 0.54)
+                $0.elbowDirL = P3(1, -0.3, -0.3)
+            }, hold: 0, move: 0.12, label: "Bell floats, other hand reaches in"),
+            Keyframe(pose: lbSwing(.top, hand: .right, freeArm: false).with {
+                $0.handR = P3(-0.02, 1.38, 0.60); $0.handL = P3(0.02, 1.38, 0.60)
+                $0.elbowDirL = P3(1, -0.3, -0.3)
+            }, hold: 0, move: 0.02, label: "Both hands on the handle"),
+            Keyframe(pose: lbSwing(.top, hand: .left, freeArm: false).with {
+                $0.handR = P3(-0.02, 1.38, 0.60); $0.handL = P3(0.02, 1.38, 0.60)
+                $0.elbowDirR = P3(-1, -0.3, -0.3)
+            }, hold: 0.08, move: 0.22, label: "Catch it with the other hand"),
+            Keyframe(pose: lbFreeHand(lbSwing(.drop, hand: .left, freeArm: false), .right), hold: 0, move: 0.3, label: "Let it fall"),
+            // And back the other way.
+            Keyframe(pose: lbFreeHand(lbSwing(.hike, hand: .left, freeArm: false), .right), hold: 0.05, move: 0.3, label: "Hike back"),
+            Keyframe(pose: lbFreeHand(lbSwing(.rise, hand: .left, freeArm: false), .right), hold: 0, move: 0.2, label: "Snap hips"),
+            Keyframe(pose: lbSwing(.top, hand: .left, freeArm: false).with {
+                $0.handL = P3(0.02, 1.38, 0.60); $0.handR = P3(-0.15, 1.34, 0.54)
+                $0.elbowDirR = P3(-1, -0.3, -0.3)
+            }, hold: 0, move: 0.12, label: "Bell floats, other hand reaches in"),
+            Keyframe(pose: lbSwing(.top, hand: .left, freeArm: false).with {
+                $0.handL = P3(0.02, 1.38, 0.60); $0.handR = P3(-0.02, 1.38, 0.60)
+                $0.elbowDirR = P3(-1, -0.3, -0.3)
+            }, hold: 0, move: 0.02, label: "Both hands on the handle"),
+            Keyframe(pose: lbSwing(.top, hand: .right, freeArm: false).with {
+                $0.handL = P3(0.02, 1.38, 0.60); $0.handR = P3(-0.02, 1.38, 0.60)
+                $0.elbowDirL = P3(1, -0.3, -0.3)
+            }, hold: 0.08, move: 0.22, label: "Catch it with the other hand"),
+            Keyframe(pose: lbFreeHand(lbSwing(.drop, hand: .right, freeArm: false), .left), hold: 0, move: 0.3, label: "Let it fall"),
         ]),
         startWeight: 2, repRange: 10...20, repStep: 2,
         category: .ballistic, level: .intermediate,
@@ -177,14 +254,16 @@ extension Library {
         ],
         focus: [.glutes, .hamstrings, .upperBack, .arms],
         motion: Motion(keyframes: [
-            Keyframe(pose: lbSwing(top: false, hand: .right), hold: 0.3, move: 0.7, label: "Hike back"),
-            Keyframe(pose: Pose.standing.with {
-                $0.lean = -2; $0.legOut = 20
-                $0.armFwdR = 35; $0.armOutR = -6; $0.elbowR = 95
-                $0.armFwdL = 8; $0.armOutL = 30
-                $0.bell = .right; $0.hang = .alongArm
-            }, hold: 0.1, move: 0.6, label: "Snap hips, elbow tight to your ribs"),
-            Keyframe(pose: lbRack, hold: 0.9, move: 0.8, label: "Catch it in the rack"),
+            Keyframe(pose: lbSwing(.hike, hand: .right, elbow: P3(-0.5, -0.6, -0.6)), hold: 0.3, move: 0.35, label: "Hike back"),
+            Keyframe(pose: lbSwing(.rise, hand: .right, elbow: P3(-0.5, -0.6, -0.6)), hold: 0, move: 0.2, label: "Snap hips"),
+            Keyframe(pose: lbBody(P3(0, 0.925, 0.03), lean: -2, footL: P3(0.26, 0, 0), footR: P3(-0.26, 0, 0)).with {
+                $0.handR = P3(-0.15, 1.10, 0.22); $0.elbowDirR = P3(-0.2, -1, -0.5)
+                $0.armFwdL = 0; $0.armOutL = 40
+                $0.bell = .right; $0.hang = .rack
+            }, hold: 0, move: 0.2, label: "Elbow tight to your ribs, bell close"),
+            Keyframe(pose: lbRack(lbBody(P3(0, 0.91, 0.02), lean: -2, footL: P3(0.26, 0, 0), footR: P3(-0.26, 0, 0))),
+                     hold: 0.9, move: 0.4, label: "Catch it in the rack"),
+            Keyframe(pose: lbSwing(.drop, hand: .right, elbow: P3(-0.5, -0.6, -0.6)).with { $0.handR = P3(-0.10, 0.80, 0.30) }, hold: 0, move: 0.3, label: "Let it fall"),
         ]),
         startWeight: 1, repRange: 5...8, repStep: 1,
         category: .ballistic, level: .intermediate,
@@ -220,13 +299,14 @@ extension Library {
         ],
         focus: [.glutes, .upperBack, .shoulders],
         motion: Motion(keyframes: [
-            Keyframe(pose: lbSwing(top: false, hand: .right), hold: 0.2, move: 0.6, label: "Hike back"),
-            Keyframe(pose: Pose.standing.with {
-                $0.lean = -2; $0.legOut = 20
-                $0.armFwdR = 20; $0.armOutR = 85; $0.armTwistR = -90; $0.elbowR = 115
-                $0.armFwdL = 5; $0.armOutL = 32
-                $0.bell = .right
-            }, hold: 0.6, move: 0.7, label: "Elbow high and out, bell at your chest"),
+            Keyframe(pose: lbSwing(.hike, hand: .right, elbow: P3(-1, 0.1, -0.3)), hold: 0.2, move: 0.35, label: "Hike back"),
+            Keyframe(pose: lbSwing(.rise, hand: .right, elbow: P3(-1, 0.1, -0.3)), hold: 0, move: 0.2, label: "Snap hips"),
+            Keyframe(pose: lbBody(P3(0, 0.925, 0.03), lean: -2, footL: P3(0.26, 0, 0), footR: P3(-0.26, 0, 0)).with {
+                $0.handR = P3(-0.32, 1.32, 0.20); $0.elbowDirR = P3(-1, 0.5, -0.3)
+                $0.armFwdL = 0; $0.armOutL = 40
+                $0.bell = .right; $0.hang = .hanging
+            }, hold: 0.5, move: 0.35, label: "Elbow high and out, bell at your chest"),
+            Keyframe(pose: lbSwing(.drop, hand: .right, elbow: P3(-1, 0.1, -0.3)), hold: 0, move: 0.3, label: "Let it fall"),
         ]),
         startWeight: 2, repRange: 5...10, repStep: 1,
         category: .ballistic, level: .intermediate,
@@ -262,19 +342,29 @@ extension Library {
         ],
         focus: [.glutes, .hamstrings, .shoulders, .core],
         motion: Motion(keyframes: [
-            Keyframe(pose: lbSwing(top: false, hand: .right), hold: 0.3, move: 0.7, label: "Hike back"),
-            Keyframe(pose: Pose.standing.with {
-                $0.lean = -2; $0.legOut = 20
-                $0.armFwdR = 105; $0.armOutR = -4; $0.elbowR = 30
-                $0.armFwdL = 5; $0.armOutL = 40
+            Keyframe(pose: lbSwing(.hike, hand: .right, elbow: P3(-0.5, -0.4, -0.6)), hold: 0.3, move: 0.35, label: "Hike back"),
+            Keyframe(pose: lbSwing(.rise, hand: .right, elbow: P3(-0.5, -0.4, -0.6)), hold: 0, move: 0.2, label: "Snap hips"),
+            Keyframe(pose: lbBody(P3(0, 0.925, 0.03), lean: -2, footL: P3(0.26, 0, 0), footR: P3(-0.26, 0, 0)).with {
+                $0.handR = P3(-0.20, 1.42, 0.30); $0.elbowDirR = P3(-1, 0.2, -0.3)
+                $0.armFwdL = 0; $0.armOutL = 40
                 $0.bell = .right; $0.hang = .alongArm
-            }, hold: 0.1, move: 0.6, label: "Snap hips, hand travels up close"),
-            Keyframe(pose: Pose.standing.with {
-                $0.legOut = 20
-                $0.armFwdR = 172; $0.armOutR = 0; $0.elbowR = 0
-                $0.armFwdL = 5; $0.armOutL = 40
-                $0.bell = .right
-            }, hold: 1.0, move: 0.7, label: "Punch through, lock out overhead"),
+            }, hold: 0, move: 0.2, label: "Hand travels up close"),
+            Keyframe(pose: lbBody(P3(0, 0.925, 0.03), lean: -2, footL: P3(0.26, 0, 0), footR: P3(-0.26, 0, 0)).with {
+                $0.handR = P3(-0.20, 1.95, 0.12); $0.elbowDirR = P3(-1, 0.3, -0.3)
+                $0.armFwdL = 0; $0.armOutL = 40
+                $0.bell = .right; $0.hang = .rack
+            }, hold: 0, move: 0.15, label: "Punch up through the handle"),
+            Keyframe(pose: lbBody(P3(0, 0.91, 0.02), lean: -2, footL: P3(0.26, 0, 0), footR: P3(-0.26, 0, 0)).with {
+                $0.handR = P3(-0.18, 2.12, 0.02); $0.elbowDirR = P3(-1, 0, -0.5)
+                $0.armFwdL = 0; $0.armOutL = 40
+                $0.bell = .right; $0.hang = .rack
+            }, hold: 1.0, move: 0.4, label: "Lock out overhead"),
+            Keyframe(pose: lbBody(P3(0, 0.89, 0.03), lean: 4, footL: P3(0.26, 0, 0), footR: P3(-0.26, 0, 0)).with {
+                $0.handR = P3(-0.18, 1.70, 0.30); $0.elbowDirR = P3(-1, 0, -0.5)
+                $0.armFwdL = 0; $0.armOutL = 40
+                $0.bell = .right; $0.hang = .alongArm
+            }, hold: 0, move: 0.3, label: "Guide it down in front of your face"),
+            Keyframe(pose: lbSwing(.drop, hand: .right, elbow: P3(-0.5, -0.4, -0.6)), hold: 0, move: 0.3, label: "Let it fall"),
         ]),
         startWeight: 1, repRange: 3...6, repStep: 1,
         category: .ballistic, level: .advanced,
@@ -311,13 +401,10 @@ extension Library {
         ],
         focus: [.hamstrings, .glutes, .core],
         motion: Motion(keyframes: [
-            Keyframe(pose: Pose.standing.with { $0.arms(fwd: 0, out: -9); $0.bell = .both; $0.legOut = 12 }, hold: 0.6, move: 1.6, label: "Stand tall, soft knees"),
-            Keyframe(pose: Pose.standing.with {
-                $0.legs(hip: 18, knee: 20)
-                $0.lean = 78
-                $0.arms(fwd: 0, out: -9)
-                $0.bell = .both; $0.legOut = 12
-            }, hold: 0.6, move: 1.4, label: "Hips back, bell slides down your legs"),
+            Keyframe(pose: lbHold(lbBody(P3(0, 0.92, 0), footL: P3(0.14, 0, 0), footR: P3(-0.14, 0, 0)), P3(0, 0.89, 0.13)),
+                     hold: 0.6, move: 1.6, label: "Stand tall, soft knees"),
+            Keyframe(pose: lbHold(lbBody(P3(0, 0.86, -0.30), lean: 84, footL: P3(0.14, 0, 0), footR: P3(-0.14, 0, 0)), P3(0, 0.55, 0.12)),
+                     hold: 0.6, move: 1.4, label: "Hips back, bell slides down your legs"),
         ]),
         startWeight: 2, repRange: 6...12, repStep: 2,
         category: .hinge, level: .beginner,
@@ -352,13 +439,10 @@ extension Library {
         ],
         focus: [.glutes, .quads, .core],
         motion: Motion(keyframes: [
-            Keyframe(pose: Pose.standing.with { $0.arms(fwd: 0, out: -9); $0.bell = .both; $0.legOut = 20 }, hold: 0.6, move: 1.4, label: "Stand tall, glutes tight"),
-            Keyframe(pose: Pose.standing.with {
-                $0.legs(hip: 80, knee: 100)
-                $0.lean = 50
-                $0.arms(fwd: 0, out: -9)
-                $0.bell = .both; $0.legOut = 20
-            }, hold: 0.5, move: 1.2, label: "Sit back, chest up, knees out"),
+            Keyframe(pose: lbHold(lbBody(P3(0, 0.87, 0), footL: P3(0.40, 0, 0), footR: P3(-0.40, 0, 0)), P3(0, 0.86, 0.10)),
+                     hold: 0.6, move: 1.4, label: "Stand tall, glutes tight"),
+            Keyframe(pose: lbHold(lbBody(P3(0, 0.46, -0.22), lean: 65, footL: P3(0.40, 0, 0), footR: P3(-0.40, 0, 0)), P3(0, 0.235, 0.08)),
+                     hold: 0.5, move: 1.2, label: "Sit back, chest up, knees out"),
         ]),
         startWeight: 3, repRange: 6...12, repStep: 2,
         category: .hinge, level: .beginner,
@@ -393,15 +477,26 @@ extension Library {
         ],
         focus: [.glutes, .hamstrings, .core],
         motion: Motion(keyframes: [
-            Keyframe(pose: Pose.standing.with { $0.armOutR = 8; $0.bell = .right }, hold: 0.6, move: 1.4, label: "Stand tall on your left leg"),
-            Keyframe(pose: Pose.standing.with {
-                $0.hipL = 16; $0.kneeL = 18
-                $0.hipR = -75; $0.kneeR = 3
-                $0.lean = 75
-                $0.armFwdR = 0; $0.armOutR = 8
+            Keyframe(pose: lbBody(P3(0.02, 0.92, 0), footL: P3(0.08, 0, 0), footR: P3(-0.08, 0, 0)).with {
+                $0.handR = P3(-0.19, 0.88, 0.02)
                 $0.armFwdL = 0; $0.armOutL = 50
-                $0.bell = .right
-            }, hold: 0.8, move: 1.6, label: "Hips and free leg back, flat back"),
+                $0.bell = .right; $0.hang = .hanging
+            }, hold: 0.6, move: 1.0, label: "Stand tall on your left leg"),
+            Keyframe(pose: lbBody(P3(0.02, 0.89, -0.09), lean: 40, footL: P3(0.08, 0, 0), footR: P3(-0.08, 0.28, -0.765)).with {
+                $0.handR = P3(-0.18, 0.78, 0.20)
+                $0.armFwdL = 0; $0.armOutL = 50
+                $0.bell = .right; $0.hang = .hanging
+            }, hold: 0, move: 0.8, label: "Hips and free leg start back"),
+            Keyframe(pose: lbBody(P3(0.02, 0.89, -0.18), lean: 80, footL: P3(0.08, 0, 0), footR: P3(-0.08, 0.86, -1.04)).with {
+                $0.handR = P3(-0.17, 0.58, 0.24)
+                $0.armFwdL = 0; $0.armOutL = 50
+                $0.bell = .right; $0.hang = .hanging
+            }, hold: 0.8, move: 0.8, label: "Hips and free leg back, flat back"),
+            Keyframe(pose: lbBody(P3(0.02, 0.89, -0.09), lean: 40, footL: P3(0.08, 0, 0), footR: P3(-0.08, 0.28, -0.765)).with {
+                $0.handR = P3(-0.18, 0.78, 0.20)
+                $0.armFwdL = 0; $0.armOutL = 50
+                $0.bell = .right; $0.hang = .hanging
+            }, hold: 0, move: 1.0, label: "Squeeze to stand"),
         ]),
         startWeight: 1, repRange: 5...8, repStep: 1,
         category: .hinge, level: .intermediate,
@@ -436,17 +531,15 @@ extension Library {
         ],
         focus: [.glutes, .hamstrings, .core],
         motion: Motion(keyframes: [
-            Keyframe(pose: Pose.standing.with {
-                $0.bodyPitch = -90; $0.hipHeight = 0.14
-                $0.legs(hip: 50, knee: 121); $0.legOut = 8
-                $0.arms(fwd: 90, out: 0, elbow: 0)
-                $0.bell = .both; $0.hang = .alongArm
+            Keyframe(pose: lbBody(P3(0, 0.13, 0), footL: P3(0.12, 0, 0.40), footR: P3(-0.12, 0, 0.40)).with {
+                $0.bodyPitch = -90
+                $0.grip(P3(0, 0.38, -0.06))
+                $0.bell = .both; $0.hang = .hanging
             }, hold: 0.6, move: 1.3, label: "Lie back, bell on your hips"),
-            Keyframe(pose: Pose.standing.with {
-                $0.bodyPitch = -110; $0.hipHeight = 0.35
-                $0.legs(hip: 0, knee: 110); $0.legOut = 8
-                $0.arms(fwd: 110, out: 0, elbow: 0)
-                $0.bell = .both; $0.hang = .alongArm
+            Keyframe(pose: lbBody(P3(0, 0.40, 0), footL: P3(0.12, 0, 0.40), footR: P3(-0.12, 0, 0.40)).with {
+                $0.bodyPitch = -119
+                $0.grip(P3(0, 0.50, -0.05))
+                $0.bell = .both; $0.hang = .hanging
             }, hold: 1.2, move: 1.2, label: "Squeeze glutes, hips up"),
         ]),
         startWeight: 2, repRange: 10...15, repStep: 1,
@@ -484,12 +577,10 @@ extension Library {
         ],
         focus: [.quads, .glutes, .core],
         motion: Motion(keyframes: [
-            Keyframe(pose: lbRack.with { $0.legOut = 12 }, hold: 0.6, move: 1.6, label: "Stand tall, bell racked"),
-            Keyframe(pose: lbRack.with {
-                $0.legs(hip: 92, knee: 116)
-                $0.lean = 22
-                $0.legOut = 12
-            }, hold: 0.5, move: 1.2, label: "Sit between your heels"),
+            Keyframe(pose: lbRack(lbBody(P3(0, 0.91, 0), footL: P3(0.19, 0, 0), footR: P3(-0.19, 0, 0))),
+                     hold: 0.6, move: 1.6, label: "Stand tall, bell racked"),
+            Keyframe(pose: lbRack(lbBody(P3(0, 0.52, -0.20), lean: 22, footL: P3(0.19, 0, 0), footR: P3(-0.19, 0, 0))),
+                     hold: 0.5, move: 1.2, label: "Sit between your heels"),
         ]),
         startWeight: 1, repRange: 5...8, repStep: 1,
         category: .squat, level: .intermediate,
@@ -524,13 +615,13 @@ extension Library {
         ],
         focus: [.quads, .glutes, .core],
         motion: Motion(keyframes: [
-            Keyframe(pose: lbGoblet.with { $0.legOut = 6 }, hold: 0.6, move: 1.3, label: "Stand tall"),
-            Keyframe(pose: lbGoblet.with {
-                $0.hipL = 85; $0.kneeL = 100
-                $0.hipR = -14; $0.kneeR = 86
-                $0.lean = 6
-                $0.legOut = 6
-            }, hold: 0.5, move: 1.3, label: "Back knee straight down"),
+            Keyframe(pose: lbGoblet(lbBody(P3(0, 0.92, 0))), hold: 0.6, move: 0.5, label: "Stand tall"),
+            Keyframe(pose: lbGoblet(lbBody(P3(0, 0.84, -0.12), lean: 6, footR: P3(-0.12, 0.16, -0.45))),
+                     hold: 0, move: 0.5, label: "Step back"),
+            Keyframe(pose: lbGoblet(lbBody(P3(0, 0.58, -0.36), lean: 6, footR: P3(-0.12, 0.14, -0.92))),
+                     hold: 0.5, move: 0.6, label: "Back knee straight down"),
+            Keyframe(pose: lbGoblet(lbBody(P3(0, 0.84, -0.12), lean: 6, footR: P3(-0.12, 0.16, -0.45))),
+                     hold: 0, move: 0.5, label: "Push through your front heel"),
         ]),
         startWeight: 1, repRange: 5...10, repStep: 1,
         category: .squat, level: .beginner,
@@ -564,18 +655,10 @@ extension Library {
         ],
         focus: [.quads, .glutes, .core],
         motion: Motion(keyframes: [
-            Keyframe(pose: lbGoblet.with {
-                $0.hipL = 34; $0.kneeL = 15
-                $0.hipR = -24; $0.kneeR = 8
-                $0.lean = 4
-                $0.legOut = 6
-            }, hold: 0.6, move: 1.5, label: "Stand tall in a long stance"),
-            Keyframe(pose: lbGoblet.with {
-                $0.hipL = 78; $0.kneeL = 96
-                $0.hipR = -8; $0.kneeR = 74
-                $0.lean = 6
-                $0.legOut = 6
-            }, hold: 0.5, move: 1.3, label: "Straight down, back knee hovers"),
+            Keyframe(pose: lbGoblet(lbBody(P3(0, 0.80, -0.05), lean: 4, footL: P3(0.12, 0, 0.36), footR: P3(-0.12, 0.14, -0.50))),
+                     hold: 0.6, move: 1.5, label: "Stand tall in a long stance"),
+            Keyframe(pose: lbGoblet(lbBody(P3(0, 0.54, -0.09), lean: 4, footL: P3(0.12, 0, 0.36), footR: P3(-0.12, 0.14, -0.50))),
+                     hold: 0.5, move: 1.3, label: "Straight down, back knee hovers"),
         ]),
         startWeight: 1, repRange: 6...10, repStep: 1,
         category: .squat, level: .beginner,
@@ -610,14 +693,14 @@ extension Library {
         ],
         focus: [.quads, .glutes, .core],
         motion: Motion(keyframes: [
-            Keyframe(pose: lbGoblet.with {
-                $0.legOut = 26; $0.hipHeight = 0.85
-            }, hold: 0.6, move: 1.4, label: "Wide stance, chest tall"),
-            Keyframe(pose: lbGoblet.with {
-                $0.hipL = 47; $0.kneeL = 70
-                $0.lean = 20
-                $0.legOut = 50; $0.hipHeight = 0.63
-            }, hold: 0.8, move: 1.6, label: "Sit onto the bent leg, other leg straight"),
+            Keyframe(pose: lbGoblet(lbBody(P3(0, 0.83, 0), footL: P3(0.48, 0, 0), footR: P3(-0.48, 0, 0))),
+                     hold: 0.6, move: 1.4, label: "Wide stance, chest tall"),
+            Keyframe(pose: lbGoblet(lbBody(P3(0.36, 0.52, 0), lean: 18, footL: P3(0.48, 0, 0), footR: P3(-0.48, 0, 0))),
+                     hold: 0.8, move: 1.6, label: "Sit onto the bent leg, other leg straight"),
+            Keyframe(pose: lbGoblet(lbBody(P3(0, 0.83, 0), footL: P3(0.48, 0, 0), footR: P3(-0.48, 0, 0))),
+                     hold: 0.3, move: 1.4, label: "Shift back to the middle"),
+            Keyframe(pose: lbGoblet(lbBody(P3(-0.36, 0.52, 0), lean: 18, footL: P3(0.48, 0, 0), footR: P3(-0.48, 0, 0))),
+                     hold: 0.8, move: 1.6, label: "Sit into the other side"),
         ]),
         startWeight: 1, repRange: 4...8, repStep: 1,
         category: .squat, level: .intermediate,
@@ -652,18 +735,14 @@ extension Library {
         ],
         focus: [.quads, .glutes, .core],
         motion: Motion(keyframes: [
-            Keyframe(pose: lbGoblet.with { $0.legOut = 6; $0.hipHeight = 0.94 }, hold: 0.6, move: 1.2, label: "Stand facing the step"),
-            Keyframe(pose: lbGoblet.with {
-                $0.hipR = 70; $0.kneeR = 80
-                $0.lean = 6
-                $0.legOut = 6; $0.hipHeight = 0.94
-            }, hold: 0.5, move: 1.0, label: "Foot flat on the step"),
-            Keyframe(pose: lbGoblet.with {
-                $0.hipR = 3; $0.kneeR = 3
-                $0.hipL = 60; $0.kneeL = 80
-                $0.legOut = 6; $0.hipHeight = 1.24
-            }, hold: 0.7, move: 1.2, label: "Drive up, stand tall"),
-        ]),
+            Keyframe(pose: lbGoblet(lbBody(P3(0, 0.92, 0))), hold: 0.6, move: 0.8, label: "Stand facing the step"),
+            Keyframe(pose: lbGoblet(lbBody(P3(0, 0.92, -0.08), lean: 8, footR: P3(-0.12, 0.30, 0.30))),
+                     hold: 0.5, move: 1.0, label: "Foot flat on the step"),
+            Keyframe(pose: lbGoblet(lbBody(P3(-0.02, 1.20, 0.30), footL: P3(0.10, 0.40, 0.55), footR: P3(-0.12, 0.30, 0.30))),
+                     hold: 0.7, move: 1.0, label: "Drive up, stand tall"),
+            Keyframe(pose: lbGoblet(lbBody(P3(0, 0.92, -0.08), lean: 8, footR: P3(-0.12, 0.30, 0.30))),
+                     hold: 0, move: 0.9, label: "Step down slowly"),
+        ], props: [.step(at: P3(-0.07, 0, 0.32), height: 0.30)]),
         startWeight: 1, repRange: 5...10, repStep: 1,
         category: .squat, level: .beginner,
         primary: [.quads, .glutes],
@@ -696,13 +775,10 @@ extension Library {
         ],
         focus: [.glutes, .quads, .core],
         motion: Motion(keyframes: [
-            Keyframe(pose: Pose.standing.with { $0.arms(fwd: 0, out: -9); $0.bell = .both; $0.legOut = 22 }, hold: 0.6, move: 1.5, label: "Wide stance, stand tall"),
-            Keyframe(pose: Pose.standing.with {
-                $0.legs(hip: 85, knee: 118)
-                $0.lean = 15
-                $0.arms(fwd: 0, out: -9)
-                $0.bell = .both; $0.legOut = 22
-            }, hold: 0.5, move: 1.3, label: "Sit down, knees out"),
+            Keyframe(pose: lbHold(lbBody(P3(0, 0.88, 0), footL: P3(0.36, 0, 0), footR: P3(-0.36, 0, 0)), P3(0, 0.84, 0.10)),
+                     hold: 0.6, move: 1.5, label: "Wide stance, stand tall"),
+            Keyframe(pose: lbHold(lbBody(P3(0, 0.50, -0.10), lean: 15, footL: P3(0.36, 0, 0), footR: P3(-0.36, 0, 0)), P3(0, 0.46, 0.12)),
+                     hold: 0.5, move: 1.3, label: "Sit down, knees out"),
         ]),
         startWeight: 2, repRange: 8...12, repStep: 2,
         category: .squat, level: .beginner,
