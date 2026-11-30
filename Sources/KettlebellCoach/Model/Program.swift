@@ -85,7 +85,7 @@ enum Program {
 
     static func plan(
         for date: Date, start: Date, progress: [String: ExerciseProgress],
-        checkIn: CheckIn? = nil, history: [CheckIn] = [], yesterday: [SnackRecord] = [],
+        checkIn: CheckIn? = nil, history: [CheckIn] = [], yesterday: [SnackRecord] = [], introduced: Set<String> = [],
         calendar: Calendar = .current
     ) -> DayPlan {
         guard isTrainingDay(date, calendar: calendar) else { return DayPlan(slots: [], notes: []) }
@@ -100,11 +100,59 @@ enum Program {
         var snacks = kinds.enumerated().map { i, code in
             snack(code, swings: swingsUnlocked, progress: progress, rotation: day * kinds.count + i)
         }
-        let notes = Tailor.apply(&snacks, checkIn: checkIn, history: history, yesterday: yesterday, seed: day)
+        var notes = addVariety(&snacks, week: week, day: day, introduced: introduced, progress: progress, mobilityOnly: mobilityOnly)
+        notes += Tailor.apply(&snacks, checkIn: checkIn, history: history, yesterday: yesterday, seed: day)
         removeExcluded(&snacks)
         if swingsUnlocked { capSwings(&snacks, cap: swingCap(week: week)) }
 
         return DayPlan(slots: snacks.enumerated().map { i, s in Slot(index: i, hour: settings.startHour + i, snack: s) }, notes: notes)
+    }
+
+    /// Moves the app may use this week: unlocked by week and not switched off.
+    private static func unlocked(week: Int) -> [Exercise] {
+        Library.all.filter { $0.kind != .mobility && $0.introWeek <= week && !settings.excluded.contains($0.id) }
+    }
+
+    /// Keeps the program growing:
+    /// - The first skill snack of the day teaches one new unlocked move you haven't done yet (light, few reps).
+    /// - Each strength snack gets one extra move from the ones you already know, rotating daily by role.
+    private static func addVariety(_ snacks: inout [Snack], week: Int, day: Int, introduced: Set<String>,
+                                   progress: [String: ExerciseProgress], mobilityOnly: Bool) -> [String] {
+        guard !mobilityOnly else { return [] }
+        var notes: [String] = []
+        let pool = unlocked(week: week)
+        let base = Set(snacks.flatMap(\.items).map(\.exerciseID))
+
+        if let new = pool.filter({ !introduced.contains($0.id) && !base.contains($0.id) })
+            .sorted(by: { ($0.introWeek, $0.level.rawValue, $0.name) < ($1.introWeek, $1.level.rawValue, $1.name) }).first,
+           let k = snacks.firstIndex(where: { $0.kind == .skill }) {
+            let p = progress[new.id] ?? ExerciseProgress(for: new)
+            let amount = new.repRange.lowerBound
+            snacks[k] = Snack(id: snacks[k].id, title: "New move: \(new.name)", kind: .skill, items: [
+                SnackItem(exerciseID: new.id, sets: 2, reps: new.timed ? nil : amount, seconds: new.timed ? amount : nil,
+                          perSide: new.perSide, weightIndex: new.kind == .bell ? max(p.weightIndex - 1, 0) : nil, restSeconds: 45),
+            ])
+            notes.append("New move today: \(new.name). Light weight, few reps: just learn the shape.")
+        }
+
+        // Extra role per strength snack, in order: SA, SB, SC.
+        let roles: [[ExerciseCategory]] = [[.push, .fullBody], [.core, .carry], [.ballistic, .squat, .hinge]]
+        var strengthIndex = 0
+        for s in snacks.indices where snacks[s].kind == .strength {
+            defer { strengthIndex += 1 }
+            let cats = roles[strengthIndex % roles.count]
+            let inSnack = Set(snacks[s].items.map(\.exerciseID))
+            let options = pool.filter { introduced.contains($0.id) && cats.contains($0.category) && !inSnack.contains($0.id) }
+                .sorted { $0.id < $1.id }
+            guard !options.isEmpty else { continue }
+            let e = options[(day + strengthIndex) % options.count]
+            let p = progress[e.id] ?? ExerciseProgress(for: e)
+            snacks[s].items.append(SnackItem(
+                exerciseID: e.id, sets: 2, reps: e.timed ? nil : p.reps, seconds: e.timed ? p.reps : nil,
+                perSide: e.perSide, weightIndex: e.kind == .bell ? p.weightIndex : nil, restSeconds: 45
+            ))
+        }
+        return notes
     }
 
     /// Drops exercises you've turned off. Leg mobility picks another allowed move; a snack left empty becomes mobility.

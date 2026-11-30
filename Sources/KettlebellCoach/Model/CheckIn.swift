@@ -72,6 +72,20 @@ enum Tailor {
         Library.ankleRock.id: [.knees],
     ]
 
+    /// Pain areas loaded by an exercise's main and helping muscles (for moves not listed in `loads`).
+    static func areas(forMuscles exerciseID: String) -> [PainArea] {
+        guard let e = Library.all.first(where: { $0.id == exerciseID }) else { return [] }
+        let map: [Muscle: PainArea] = [
+            .neck: .neck, .traps: .neck, .frontDelts: .shoulders, .rearDelts: .shoulders, .chest: .chest,
+            .biceps: .arms, .triceps: .arms, .forearms: .wrists, .upperBack: .upperBack, .lowerBack: .lowerBack,
+            .abs: .core, .obliques: .core, .glutes: .hips, .hipAbductors: .hips, .adductors: .thighs,
+            .quads: .thighs, .hamstrings: .hamstrings, .calves: .calvesAnkles,
+        ]
+        var areas = (e.primary + e.secondary).compactMap { map[$0] }
+        if e.category == .squat { areas.append(.knees) }
+        return Array(Set(areas))
+    }
+
     /// Leg mobility moves that help each sore area.
     static let helps: [PainArea: [String]] = [
         .thighs: [Library.quadStretch.id, Library.hipFlexorStretch.id],
@@ -87,7 +101,7 @@ enum Tailor {
         guard let checkIn else { return notes }
 
         func level(_ exerciseID: String) -> (Int, PainArea?) {
-            let areas = loads[exerciseID] ?? []
+            let areas = loads[exerciseID] ?? Self.areas(forMuscles: exerciseID)
             let worst = areas.max { checkIn.level($0) < checkIn.level($1) }
             return (worst.map { checkIn.level($0) } ?? 0, worst)
         }

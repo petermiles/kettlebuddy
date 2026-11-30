@@ -36,6 +36,14 @@ struct Pose {
     var kneel = false
     /// Spreads both legs out to the side (degrees), for a wider stance.
     var legOut = 4.0
+    /// Tips the whole body about the hips (degrees): -90 = lying on your back (face up), +90 = face down
+    /// (plank, push-up). With `hipHeight`, the feet are no longer planted; arms stay world-relative.
+    var bodyPitch = 0.0
+    /// Height of the hips above the floor (m) when not standing on the feet: floor work, bridges, sitting.
+    /// nil = stand on the straighter leg (or kneel, with `kneel`).
+    var hipHeight: Double?
+    /// Rolls the whole body onto its side (degrees, + = onto its right side), e.g. side plank.
+    var bodyRoll = 0.0
 
     static let standing = Pose()
 
@@ -73,6 +81,9 @@ struct Pose {
         p.hang = t < 0.5 ? a.hang : b.hang
         p.kneel = a.kneel
         p.legOut = m(a.legOut, b.legOut)
+        p.bodyPitch = m(a.bodyPitch, b.bodyPitch)
+        p.bodyRoll = m(a.bodyRoll, b.bodyRoll)
+        if let ha = a.hipHeight, let hb = b.hipHeight { p.hipHeight = m(ha, hb) } else { p.hipHeight = t < 0.5 ? a.hipHeight : b.hipHeight }
         return p
     }
 }

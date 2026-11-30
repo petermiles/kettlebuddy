@@ -4,6 +4,47 @@ enum ExerciseKind {
     case bell, bodyweight, mobility
 }
 
+/// Movement pattern, used to group the library and to pick a move for each role in a strength snack.
+enum ExerciseCategory: String, CaseIterable {
+    case hinge = "Hinges", ballistic = "Swings & ballistics", squat = "Squats & lunges", push = "Push",
+         pull = "Pull & arms", core = "Core", carry = "Carries", fullBody = "Full body", mobility = "Mobility"
+}
+
+enum ExerciseLevel: Int, Comparable, CaseIterable {
+    case beginner = 1, intermediate, advanced
+    static func < (a: Self, b: Self) -> Bool { a.rawValue < b.rawValue }
+    var label: String { ["", "Beginner", "Intermediate", "Advanced"][rawValue] }
+}
+
+/// Muscle groups drawn on the muscle map (each maps to regions of BodyMapData).
+enum Muscle: String, CaseIterable {
+    case neck, traps, frontDelts, rearDelts, chest, biceps, triceps, forearms, upperBack, lowerBack,
+         abs, obliques, glutes, hipAbductors, adductors, quads, hamstrings, calves
+
+    var label: String {
+        switch self {
+        case .neck: "Neck"
+        case .traps: "Traps"
+        case .frontDelts: "Front shoulders"
+        case .rearDelts: "Rear shoulders"
+        case .chest: "Chest"
+        case .biceps: "Biceps"
+        case .triceps: "Triceps"
+        case .forearms: "Forearms & grip"
+        case .upperBack: "Upper back & lats"
+        case .lowerBack: "Lower back"
+        case .abs: "Abs"
+        case .obliques: "Obliques"
+        case .glutes: "Glutes"
+        case .hipAbductors: "Outer hips"
+        case .adductors: "Inner thighs"
+        case .quads: "Quads"
+        case .hamstrings: "Hamstrings"
+        case .calves: "Calves"
+        }
+    }
+}
+
 struct Exercise: Identifiable {
     let id: String
     let name: String
@@ -21,6 +62,18 @@ struct Exercise: Identifiable {
     /// Rep range used by progression: reps climb by `repStep` to the top, then the weight goes up a dial step.
     var repRange: ClosedRange<Int> = 5...10
     var repStep = 1
+    /// Library grouping and the role this move can fill in a snack.
+    var category: ExerciseCategory = .mobility
+    var level: ExerciseLevel = .beginner
+    /// Muscles doing most of the work (dark orange on the map) and helpers (light orange).
+    var primary: [Muscle] = []
+    var secondary: [Muscle] = []
+    /// Program week from which the app may introduce this move (it's always visible in the library).
+    var introWeek = 1
+    /// Done one side at a time (sets are per side).
+    var perSide = false
+    /// Amount is seconds (holds, carries) rather than reps.
+    var timed = false
 }
 
 enum Library {
@@ -28,7 +81,7 @@ enum Library {
         hingeDrill, deadlift, gobletSquat, row, suitcaseMarch, swing,
         chinTuck, wallAngel, thoracicRotation, catCow, upperTrapStretch, scapSqueeze,
         hipFlexorStretch, quadStretch, hamstringStretch, ankleRock, calfStretch,
-    ]
+    ] + lowerBodyMoves + upperBodyMoves + coreFullBodyMoves
 
     static func exercise(_ id: String) -> Exercise {
         guard let e = all.first(where: { $0.id == id }) else { fatalError("Unknown exercise \(id)") }
@@ -88,7 +141,8 @@ enum Library {
             Keyframe(pose: Pose.standing.with { handsOnHips(&$0) }, hold: 0.6, move: 1.3, label: "Stand tall"),
             Keyframe(pose: hinge.with { $0.lean = 55; handsOnHips(&$0, fwd: -55, elbow: 85) }, hold: 0.5, move: 1.1, label: "Hips back to the wall"),
         ]),
-        repRange: 8...12, repStep: 2
+        repRange: 8...12, repStep: 2,
+        category: .hinge, level: .beginner, primary: [.glutes, .hamstrings], secondary: [.lowerBack], introWeek: 1
     )
 
     static let deadlift = Exercise(
@@ -122,7 +176,8 @@ enum Library {
             Keyframe(pose: Pose.standing.with { $0.arms(fwd: 0, out: -9); $0.bell = .both; $0.legOut = 12 }, hold: 0.6, move: 1.3, label: "Stand tall, glutes tight"),
             Keyframe(pose: hinge.with { $0.bell = .both }, hold: 0.5, move: 1.1, label: "Hips back, flat back"),
         ]),
-        startWeight: 2, repRange: 6...12, repStep: 2
+        startWeight: 2, repRange: 6...12, repStep: 2,
+        category: .hinge, level: .beginner, primary: [.glutes, .hamstrings], secondary: [.lowerBack, .upperBack, .forearms, .abs], introWeek: 1
     )
 
     static let gobletSquat = Exercise(
@@ -158,7 +213,8 @@ enum Library {
                 $0.bell = .both; $0.legOut = 12
             }, hold: 0.4, move: 1.2, label: "Sit between your heels"),
         ]),
-        startWeight: 2, repRange: 5...10, repStep: 1
+        startWeight: 2, repRange: 5...10, repStep: 1,
+        category: .squat, level: .beginner, primary: [.quads, .glutes], secondary: [.adductors, .hamstrings, .abs, .upperBack], introWeek: 1
     )
 
     static let row = Exercise(
@@ -201,7 +257,8 @@ enum Library {
                 $0.bell = .right
             }, hold: 0.8, move: 1.3, label: "Elbow to hip pocket"),
         ]),
-        startWeight: 1, repRange: 6...12, repStep: 2
+        startWeight: 1, repRange: 6...12, repStep: 2,
+        category: .pull, level: .beginner, primary: [.upperBack], secondary: [.rearDelts, .biceps, .forearms, .obliques], introWeek: 1, perSide: true
     )
 
     static let suitcaseMarch = Exercise(
@@ -233,7 +290,8 @@ enum Library {
             Keyframe(pose: Pose.standing.with { $0.armOutR = 8; $0.bell = .right }, hold: 0.2, move: 0.5, label: "Stand tall"),
             Keyframe(pose: Pose.standing.with { $0.hipR = 85; $0.kneeR = 95; $0.armOutR = 8; $0.bell = .right }, hold: 0.4, move: 0.5, label: "Right knee up"),
         ]),
-        startWeight: 2, repRange: 20...45, repStep: 5
+        startWeight: 2, repRange: 20...45, repStep: 5,
+        category: .carry, level: .beginner, primary: [.obliques, .abs], secondary: [.forearms, .traps, .hipAbductors], introWeek: 1, perSide: true, timed: true
     )
 
     static let swing = Exercise(
@@ -276,7 +334,8 @@ enum Library {
                 $0.bell = .both; $0.hang = .alongArm; $0.legOut = 20
             }, hold: 0.15, move: 0.6, label: "Snap hips, bell floats"),
         ]),
-        startWeight: 2, repRange: 8...15, repStep: 1
+        startWeight: 2, repRange: 8...15, repStep: 1,
+        category: .ballistic, level: .beginner, primary: [.glutes, .hamstrings], secondary: [.lowerBack, .abs, .forearms, .upperBack, .frontDelts], introWeek: 1
     )
 
     // MARK: Upper back and neck mobility
@@ -299,7 +358,8 @@ enum Library {
             Keyframe(pose: Pose.standing.with { $0.headBack = -0.02 }, hold: 0.8, move: 0.8, label: "Relaxed"),
             Keyframe(pose: Pose.standing.with { $0.headBack = 0.05 }, hold: 3.0, move: 0.8, label: "Glide back, hold"),
         ]),
-        repRange: 8...12, repStep: 2
+        repRange: 8...12, repStep: 2,
+        category: .mobility, level: .beginner, primary: [.neck], secondary: [.upperBack], introWeek: 1
     )
 
     static let wallAngel = Exercise(
@@ -323,7 +383,8 @@ enum Library {
             Keyframe(pose: Pose.standing.with { $0.arms(fwd: 0, out: 80, twist: 90, elbow: 90) }, hold: 0.4, move: 1.6, label: "Goal post"),
             Keyframe(pose: Pose.standing.with { $0.arms(fwd: 0, out: 150, twist: 90, elbow: 30) }, hold: 0.4, move: 1.6, label: "Slide up"),
         ]),
-        repRange: 6...10, repStep: 2
+        repRange: 6...10, repStep: 2,
+        category: .mobility, level: .beginner, primary: [.upperBack, .traps], secondary: [.rearDelts, .chest], introWeek: 1
     )
 
     static let thoracicRotation = Exercise(
@@ -344,7 +405,8 @@ enum Library {
             Keyframe(pose: crossedArms.with { $0.twist = 40 }, hold: 0.6, move: 1.6, label: "Turn left"),
             Keyframe(pose: crossedArms.with { $0.twist = -40 }, hold: 0.6, move: 1.6, label: "Turn right"),
         ]),
-        repRange: 6...10, repStep: 2
+        repRange: 6...10, repStep: 2,
+        category: .mobility, level: .beginner, primary: [.upperBack, .obliques], secondary: [.abs], introWeek: 1
     )
 
     static let catCow = Exercise(
@@ -371,7 +433,8 @@ enum Library {
                 $0.arms(fwd: -9, out: 2, elbow: 8)
             }, hold: 0.6, move: 1.6, label: "Cow: open chest"),
         ]),
-        repRange: 6...10, repStep: 2
+        repRange: 6...10, repStep: 2,
+        category: .mobility, level: .beginner, primary: [.upperBack, .lowerBack], secondary: [.abs, .neck], introWeek: 1
     )
 
     static let upperTrapStretch = Exercise(
@@ -402,7 +465,8 @@ enum Library {
             }, hold: 2.5, move: 1.2, label: "Ear to right shoulder"),
             Keyframe(pose: Pose.standing, hold: 0.5, move: 1.2, label: "Back to center"),
         ]),
-        repRange: 20...40, repStep: 5
+        repRange: 20...40, repStep: 5,
+        category: .mobility, level: .beginner, primary: [.traps, .neck], introWeek: 1, perSide: true, timed: true
     )
 
     static let scapSqueeze = Exercise(
@@ -423,7 +487,8 @@ enum Library {
             Keyframe(pose: Pose.standing.with { $0.arms(fwd: 88, out: -4, elbow: 0) }, hold: 0.4, move: 1.0, label: "Reach forward"),
             Keyframe(pose: Pose.standing.with { $0.arms(fwd: 15, out: 70, elbow: 95) }, hold: 1.6, move: 1.0, label: "Squeeze back and down"),
         ]),
-        repRange: 10...15, repStep: 1
+        repRange: 10...15, repStep: 1,
+        category: .mobility, level: .beginner, primary: [.upperBack, .rearDelts], secondary: [.traps], introWeek: 1
     )
 
     // MARK: Hips, thighs, hamstrings and ankles (for long sitting)
@@ -460,7 +525,8 @@ enum Library {
             Keyframe(pose: halfKneel, hold: 0.8, move: 1.4, label: "Tall, squeeze back glute"),
             Keyframe(pose: halfKneel.with { $0.hipR = -22; $0.hipL = 84; $0.kneeL = 115; $0.lean = -4 }, hold: 2.2, move: 1.4, label: "Hips forward, hold"),
         ]),
-        repRange: 30...45, repStep: 5
+        repRange: 30...45, repStep: 5,
+        category: .mobility, level: .beginner, primary: [.quads], secondary: [.glutes, .abs], introWeek: 1, perSide: true, timed: true
     )
 
     static let quadStretch = Exercise(
@@ -487,7 +553,8 @@ enum Library {
                 $0.armFwdL = 15; $0.armOutL = 30; $0.elbowL = 20
             }, hold: 2.5, move: 1.2, label: "Heel to glute, hold"),
         ]),
-        repRange: 30...45, repStep: 5
+        repRange: 30...45, repStep: 5,
+        category: .mobility, level: .beginner, primary: [.quads], introWeek: 1, perSide: true, timed: true
     )
 
     static let hamstringStretch = Exercise(
@@ -518,7 +585,8 @@ enum Library {
                 $0.arms(fwd: -6, out: 4, elbow: 8)
             }, hold: 2.4, move: 1.4, label: "Hinge forward, flat back"),
         ]),
-        repRange: 30...45, repStep: 5
+        repRange: 30...45, repStep: 5,
+        category: .mobility, level: .beginner, primary: [.hamstrings], secondary: [.calves, .lowerBack], introWeek: 1, perSide: true, timed: true
     )
 
     static let ankleRock = Exercise(
@@ -540,7 +608,8 @@ enum Library {
             Keyframe(pose: halfKneel.with { $0.lean = 28; $0.arms(fwd: 27, out: -8, elbow: 3); $0.armOutR = -22 }, hold: 0.4, move: 0.9, label: "Rock back"),
             Keyframe(pose: halfKneel.with { $0.hipR = -20; $0.hipL = 85; $0.kneeL = 110; $0.lean = 33; $0.arms(fwd: 24, out: -8, elbow: 3); $0.armOutR = -22 }, hold: 0.8, move: 0.9, label: "Knee over toes, heel down"),
         ]),
-        repRange: 10...15, repStep: 1
+        repRange: 10...15, repStep: 1,
+        category: .mobility, level: .beginner, primary: [.calves], introWeek: 1, perSide: true
     )
 
     static let calfStretch = Exercise(
@@ -566,6 +635,7 @@ enum Library {
                 $0.arms(fwd: 78, out: 8, elbow: 35)
             }, hold: 2.5, move: 1.3, label: "Back heel down, lean in"),
         ]),
-        repRange: 30...45, repStep: 5
+        repRange: 30...45, repStep: 5,
+        category: .mobility, level: .beginner, primary: [.calves], introWeek: 1, perSide: true, timed: true
     )
 }

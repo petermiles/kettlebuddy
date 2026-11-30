@@ -39,7 +39,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
             // Debug: open the dashboard in a plain window (no scheduler).
             let w = NSWindow(contentRect: NSRect(x: 80, y: 80, width: 1200, height: 860), styleMask: [.titled, .closable, .resizable], backing: .buffered, defer: false)
             w.title = "Kettlebell Coach"
-            w.contentView = NSHostingView(rootView: DashboardView(store: store, scheduler: scheduler, startSlot: { _ in }, startWorkout: { _ in }, updateCheckIn: {}))
+            w.contentView = NSHostingView(rootView: DashboardView(store: store, scheduler: scheduler, startSlot: { _ in }, startWorkout: { _ in }, startCustom: { _ in }, updateCheckIn: {}))
             w.makeKeyAndOrderFront(nil)
             NSApp.activate(ignoringOtherApps: true)
             debugWindow = w
@@ -138,7 +138,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
             dashboard = w
         }
         if isNew || tab != nil {
-            w.contentView = NSHostingView(rootView: DashboardView(store: store, scheduler: scheduler, startSlot: startSlot, startWorkout: startWorkout, updateCheckIn: updateCheckIn, initialTab: tab))
+            w.contentView = NSHostingView(rootView: DashboardView(store: store, scheduler: scheduler, startSlot: startSlot, startWorkout: startWorkout, startCustom: startCustom, updateCheckIn: updateCheckIn, initialTab: tab))
         }
         if w.isMiniaturized { w.deminiaturize(nil) }
         w.makeKeyAndOrderFront(nil)
@@ -211,6 +211,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         closeOpenOverlay()
         let now = Date()
         var snacks = [Program.snack(for: workout, start: store.startDate, progress: store.progress, date: now)]
+        _ = Tailor.apply(&snacks, checkIn: store.checkIn(for: now), history: store.checkIns, yesterday: [], seed: 0)
+        scheduler.start(Slot(index: -1, hour: Calendar.current.component(.hour, from: now), snack: snacks[0]))
+    }
+
+    /// Starts a workout you built, tailored to today's check-in. Logged as an extra session.
+    func startCustom(_ workout: CustomWorkout) {
+        var snacks = [workout.snack()]
+        guard !snacks[0].items.isEmpty else { return }
+        closeOpenOverlay()
+        let now = Date()
         _ = Tailor.apply(&snacks, checkIn: store.checkIn(for: now), history: store.checkIns, yesterday: [], seed: 0)
         scheduler.start(Slot(index: -1, hour: Calendar.current.component(.hour, from: now), snack: snacks[0]))
     }

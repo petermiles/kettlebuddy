@@ -28,6 +28,7 @@ private struct StoreFile: Codable {
     var checkIns: [CheckIn]?
     var settings: Settings?
     var progressHistory: [ProgressEntry]?
+    var customWorkouts: [CustomWorkout]?
 }
 
 /// Everything the app remembers, in ~/Library/Application Support/KettlebellCoach/log.json.
@@ -46,6 +47,7 @@ final class Store {
     private(set) var checkIns: [CheckIn]
     private(set) var settings: Settings
     private(set) var progressHistory: [ProgressEntry]
+    private(set) var customWorkouts: [CustomWorkout]
 
     init() {
         if let data = try? Data(contentsOf: Self.file),
@@ -56,6 +58,7 @@ final class Store {
             checkIns = saved.checkIns ?? []
             settings = saved.settings ?? Settings()
             progressHistory = saved.progressHistory ?? []
+            customWorkouts = saved.customWorkouts ?? []
         } else {
             startDate = Date()
             records = []
@@ -63,6 +66,7 @@ final class Store {
             checkIns = []
             settings = Settings()
             progressHistory = []
+            customWorkouts = []
             save()
         }
         Program.settings = settings
@@ -114,8 +118,30 @@ final class Store {
             for: date, start: startDate, progress: progress,
             checkIn: checkIn(for: date),
             history: Array(checkIns.filter { $0.day < today }.suffix(10)),
-            yesterday: records.filter { $0.day == prevKey }
+            yesterday: records.filter { $0.day == prevKey },
+            introduced: introducedExercises
         )
+    }
+
+    /// Exercises you've done at least once (from finished snacks' item lines "Name · ..."). New moves are introduced from outside this set.
+    var introducedExercises: Set<String> {
+        let names = Set(records.filter { $0.status == .done }.flatMap { $0.items ?? [] }.compactMap { $0.components(separatedBy: " · ").first })
+        return Set(Library.all.filter { names.contains($0.name) }.map(\.id))
+    }
+
+    /// Inserts a workout, or replaces the one with the same id.
+    func saveCustomWorkout(_ workout: CustomWorkout) {
+        if let i = customWorkouts.firstIndex(where: { $0.id == workout.id }) {
+            customWorkouts[i] = workout
+        } else {
+            customWorkouts.append(workout)
+        }
+        save()
+    }
+
+    func deleteCustomWorkout(id: UUID) {
+        customWorkouts.removeAll { $0.id == id }
+        save()
     }
 
     func slots(for date: Date) -> [Slot] {
@@ -222,7 +248,7 @@ final class Store {
             try FileManager.default.createDirectory(at: Self.directory, withIntermediateDirectories: true)
             let data = try Self.encoder.encode(StoreFile(
                 startDate: startDate, records: records, progress: progress, checkIns: checkIns,
-                settings: settings, progressHistory: progressHistory
+                settings: settings, progressHistory: progressHistory, customWorkouts: customWorkouts
             ))
             try data.write(to: Self.file, options: .atomic)
         } catch {

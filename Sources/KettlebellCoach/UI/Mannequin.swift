@@ -157,13 +157,18 @@ final class MannequinRig {
             let s: Double = i == 0 ? 1 : -1
             hip[i].eulerAngles = SCNVector3(-rad(h), 0, rad(s * p.legOut))
             knee[i].eulerAngles = SCNVector3(rad(k), 0, 0)
-            ankle[i].eulerAngles = SCNVector3(rad(h - k), 0, 0)
+            // Keep the foot flat on the floor, also when the whole body is tipped (bridges, lying moves).
+            ankle[i].eulerAngles = SCNVector3(rad(h - k - p.bodyPitch), 0, 0)
             let down = Self.thigh * cos(rad(h)) + Self.shin * cos(rad(h - k))
             let fwd = Self.thigh * sin(rad(h)) + Self.shin * sin(rad(h - k))
             reach.append((down, fwd))
         }
         // The straighter leg is the standing leg: keep its foot planted at the origin.
-        if p.kneel {
+        // Whole-body tilt (floor work): rotate the pelvis, which carries legs and spine.
+        pelvis.eulerAngles = SCNVector3(rad(p.bodyPitch), 0, -rad(p.bodyRoll))
+        if let height = p.hipHeight {
+            pelvis.position = SCNVector3(0, CGFloat(height), 0)
+        } else if p.kneel {
             // Right knee on the floor: the right thigh holds the pelvis up.
             let h = rad(p.hipR)
             pelvis.position = SCNVector3(0, Self.thigh * cos(h) + 0.06, -Self.thigh * sin(h) - 0.25)
@@ -179,7 +184,7 @@ final class MannequinRig {
         head.position = SCNVector3(0, 0.17, -CGFloat(p.headBack))
 
         // Arms: armFwd is in world terms, so add back the torso's pitch.
-        let torsoPitch = p.lean + p.curve
+        let torsoPitch = p.lean + p.curve + p.bodyPitch
         let arms = [(p.armFwdL, p.armOutL, p.armTwistL, p.elbowL), (p.armFwdR, p.armOutR, p.armTwistR, p.elbowR)]
         for (i, (fwd, out, tw, el)) in arms.enumerated() {
             let s: Double = i == 0 ? 1 : -1

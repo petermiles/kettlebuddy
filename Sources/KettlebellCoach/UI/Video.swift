@@ -32,7 +32,8 @@ enum Videos {
     }()
 
     static func youtubeID(for exerciseID: String) -> String? {
-        overrides[exerciseID] ?? defaults[exerciseID]
+        overrides[exerciseID] ?? defaults[exerciseID] ?? Library.lowerBodyVideos[exerciseID] ?? Library.upperBodyVideos[exerciseID]
+            ?? Library.coreFullBodyVideos[exerciseID]
     }
 
     static func watchURL(_ id: String) -> URL {

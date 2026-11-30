@@ -8,16 +8,18 @@ struct DashboardView: View {
     let scheduler: Scheduler
     let startSlot: (Slot) -> Void
     let startWorkout: (Program.Workout) -> Void
+    let startCustom: (CustomWorkout) -> Void
     let updateCheckIn: () -> Void
     @State private var tab: Tab
 
     /// `initialTab` picks the tab the window opens on (the Settings… menu item uses it); without it, `--tab N` or Today.
     init(store: Store, scheduler: Scheduler, startSlot: @escaping (Slot) -> Void, startWorkout: @escaping (Program.Workout) -> Void,
-         updateCheckIn: @escaping () -> Void, initialTab: Tab? = nil) {
+         startCustom: @escaping (CustomWorkout) -> Void, updateCheckIn: @escaping () -> Void, initialTab: Tab? = nil) {
         self.store = store
         self.scheduler = scheduler
         self.startSlot = startSlot
         self.startWorkout = startWorkout
+        self.startCustom = startCustom
         self.updateCheckIn = updateCheckIn
         _tab = State(initialValue: initialTab ?? Self.debugTab ?? .today)
     }
@@ -35,7 +37,7 @@ struct DashboardView: View {
 
     var body: some View {
         TabView(selection: $tab) {
-            TodayTab(store: store, scheduler: scheduler, startSlot: startSlot, startWorkout: startWorkout, updateCheckIn: updateCheckIn)
+            TodayTab(store: store, scheduler: scheduler, startSlot: startSlot, startWorkout: startWorkout, startCustom: startCustom, updateCheckIn: updateCheckIn)
                 .tabItem { Text(Tab.today.rawValue) }.tag(Tab.today)
             ProgressTab(store: store)
                 .tabItem { Text(Tab.progress.rawValue) }.tag(Tab.progress)
@@ -58,8 +60,11 @@ private struct TodayTab: View {
     let scheduler: Scheduler
     let startSlot: (Slot) -> Void
     let startWorkout: (Program.Workout) -> Void
+    let startCustom: (CustomWorkout) -> Void
     let updateCheckIn: () -> Void
     @State private var expanded: Set<Int> = []
+    @State private var builderTarget: CustomWorkout?
+    @State private var pendingDelete: CustomWorkout?
 
     var body: some View {
         let now = Date()
@@ -116,6 +121,45 @@ private struct TodayTab: View {
                     }
                 }
 
+                VStack(alignment: .leading, spacing: 10) {
+                    Text("Your workouts").font(.headline)
+                    LazyVGrid(columns: [GridItem(.adaptive(minimum: 260), spacing: 12)], spacing: 12) {
+                        ForEach(store.customWorkouts) { w in
+                            let moves = w.items.filter { $0.exercise != nil }.count
+                            VStack(alignment: .leading, spacing: 8) {
+                                Text(w.name).font(.headline).lineLimit(1)
+                                Text("\(moves) move\(moves == 1 ? "" : "s") · about \(w.estimatedMinutes) min")
+                                    .font(.callout).foregroundStyle(.secondary)
+                                HStack {
+                                    Button { startCustom(w) } label: { Label("Start", systemImage: "play.fill") }
+                                        .buttonStyle(.borderedProminent).tint(.orange)
+                                        .disabled(moves == 0)
+                                    Button("Edit") { builderTarget = w }
+                                    Spacer()
+                                    Button { pendingDelete = w } label: { Image(systemName: "trash") }
+                                        .buttonStyle(.borderless)
+                                        .help("Delete this workout")
+                                }
+                            }
+                            .padding(12)
+                            .frame(maxWidth: .infinity, minHeight: 74, alignment: .topLeading)
+                            .background(.quaternary.opacity(0.6), in: RoundedRectangle(cornerRadius: 10))
+                        }
+                        Button { builderTarget = CustomWorkout(name: "", items: []) } label: {
+                            VStack(spacing: 4) {
+                                Image(systemName: "plus.circle.fill").font(.title2).foregroundStyle(.orange)
+                                Text("Build a workout").font(.headline)
+                                Text("Pick moves, sets, reps and weight").font(.callout).foregroundStyle(.secondary)
+                            }
+                            .padding(12)
+                            .frame(maxWidth: .infinity, minHeight: 74)
+                            .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(.secondary.opacity(0.5), style: StrokeStyle(lineWidth: 1, dash: [5])))
+                            .contentShape(RoundedRectangle(cornerRadius: 10))
+                        }
+                        .buttonStyle(.plain)
+                    }
+                }
+
                 Text("Today's snacks").font(.headline)
                 if plan.slots.isEmpty {
                     Text("No snacks today. Change your training days in Plan & settings.").foregroundStyle(.secondary)
@@ -167,6 +211,16 @@ private struct TodayTab: View {
             .padding(24)
         }
         .onAppear { expanded = Set(plan.slots.filter { store.record(day: day, slot: $0.index) == nil }.prefix(1).map(\.index)) }
+        .sheet(item: $builderTarget) { w in WorkoutBuilder(store: store, workout: w) }
+        .confirmationDialog(
+            "Delete \"\(pendingDelete?.name ?? "")\"?",
+            isPresented: Binding(get: { pendingDelete != nil }, set: { if !$0 { pendingDelete = nil } }),
+            presenting: pendingDelete
+        ) { w in
+            Button("Delete", role: .destructive) { store.deleteCustomWorkout(id: w.id) }
+        } message: { _ in
+            Text("This can't be undone.")
+        }
     }
 
     private func toggle(_ i: Int) {

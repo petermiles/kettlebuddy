@@ -169,18 +169,22 @@ struct MenuView: View {
 struct LibraryView: View {
     let store: Store
     @State private var selection: String? = Library.all.first?.id
+    @State private var search = ""
 
     var body: some View {
         // The detail pane must fit beside the 260pt list at the dashboard's 1000pt minimum width; when it
         // didn't, the HStack overflowed and centred, pushing the list's first letters off the window edge.
         HStack(spacing: 0) {
-            ScrollView {
-                LazyVStack(alignment: .leading, spacing: 2) {
-                    section("Kettlebell", .bell)
-                    section("No weight", .bodyweight)
-                    section("Mobility", .mobility)
+            VStack(spacing: 0) {
+                TextField("Search \(Library.all.count) moves or muscles", text: $search)
+                    .textFieldStyle(.roundedBorder)
+                    .padding(10)
+                ScrollView {
+                    LazyVStack(alignment: .leading, spacing: 2) {
+                        ForEach(ExerciseCategory.allCases, id: \.self) { section($0) }
+                    }
+                    .padding(.bottom, 10)
                 }
-                .padding(.vertical, 10)
             }
             .frame(width: 260)
             Divider()
@@ -193,10 +197,23 @@ struct LibraryView: View {
                     ScrollView {
                         VStack(alignment: .leading, spacing: 16) {
                             Text(exercise.name).font(.largeTitle.bold())
+                            HStack(spacing: 8) {
+                                badge(exercise.level.label)
+                                badge(exercise.category.rawValue)
+                                if exercise.introWeek > Program.programWeek(start: store.startDate, on: Date()) {
+                                    badge("Joins your plan in week \(exercise.introWeek)")
+                                }
+                            }
                             if exercise.kind == .bell {
                                 let p = store.progress[id] ?? ExerciseProgress(for: exercise)
-                                Text("Your current target: \(p.reps) reps @ \(Kettlebell.label(p.weightIndex))")
+                                Text("Your current target: \(p.reps) \(exercise.timed ? "s" : "reps") @ \(Kettlebell.label(p.weightIndex))")
                                     .foregroundStyle(.orange)
+                            }
+                            if !exercise.primary.isEmpty {
+                                MuscleMapView(primary: exercise.primary, secondary: exercise.secondary, height: 200)
+                            }
+                            if exercise.kind == .bell {
+                                let p = store.progress[id] ?? ExerciseProgress(for: exercise)
                                 PlateDiagram(weightIndex: p.weightIndex)
                             }
                             ExerciseInfo(exercise: exercise)
@@ -212,11 +229,25 @@ struct LibraryView: View {
         }
     }
 
-    private func section(_ title: String, _ kind: ExerciseKind) -> some View {
-        Group {
-            Text(title).font(.caption.bold()).foregroundStyle(.secondary).textCase(.uppercase)
+    private func badge(_ text: String) -> some View {
+        Text(text).font(.caption.bold()).padding(.horizontal, 8).padding(.vertical, 3)
+            .background(Color.primary.opacity(0.1), in: Capsule())
+    }
+
+    private func matches(_ e: Exercise) -> Bool {
+        let q = search.trimmingCharacters(in: .whitespaces).lowercased()
+        guard !q.isEmpty else { return true }
+        return e.name.lowercased().contains(q) || (e.primary + e.secondary).contains { $0.label.lowercased().contains(q) }
+            || e.category.rawValue.lowercased().contains(q)
+    }
+
+    @ViewBuilder
+    private func section(_ category: ExerciseCategory) -> some View {
+        let moves = Library.all.filter { $0.category == category && matches($0) }
+        if !moves.isEmpty {
+            Text("\(category.rawValue) · \(moves.count)").font(.caption.bold()).foregroundStyle(.secondary).textCase(.uppercase)
                 .padding(.horizontal, 18).padding(.top, 10).padding(.bottom, 4)
-            ForEach(Library.all.filter { $0.kind == kind }) { e in
+            ForEach(moves) { e in
                 LibraryRow(name: e.name, selected: selection == e.id) { selection = e.id }
             }
         }

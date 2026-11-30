@@ -381,11 +381,16 @@ struct SnackFlowView: View {
             .buttonStyle(.plain)
             if showDetails {
                 ScrollView {
-                    ExerciseInfo(exercise: exercise, showWhy: isIntro(step))
-                        .font(.system(size: 17))
-                        .frame(maxWidth: .infinity, alignment: .leading)
+                    VStack(alignment: .leading, spacing: 14) {
+                        if !exercise.primary.isEmpty {
+                            MuscleMapView(primary: exercise.primary, secondary: exercise.secondary, height: 170)
+                        }
+                        ExerciseInfo(exercise: exercise, showWhy: isIntro(step))
+                            .font(.system(size: 17))
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
                 }
-                .frame(maxHeight: 260)
+                .frame(maxHeight: 340)
             }
         }
     }
