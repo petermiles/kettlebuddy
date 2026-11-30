@@ -68,7 +68,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
                 guard let self else { return }
                 var snacks = [Program.snack(code, swings: args.contains("--swings"), progress: store.progress)]
                 if let e = args.firstIndex(of: "--exercise"), e + 1 < args.count {
-                    snacks[0].items = [Program.mobility(Library.exercise(args[e + 1]), perSide: true)]
+                    let exercise = Library.exercise(args[e + 1])
+                    snacks[0].items = [Program.mobility(exercise, perSide: exercise.perSide)]
                 }
                 let notes = Tailor.apply(&snacks, checkIn: checkIn, history: store.checkIns, yesterday: [], seed: 0)
                 let slot = Slot(index: 99, hour: Calendar.current.component(.hour, from: Date()), snack: snacks[0])
