@@ -9,6 +9,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     func applicationDidFinishLaunching(_ notification: Notification) {
         NSApp.setActivationPolicy(.accessory)
         scheduler.present = { [weak self] slot in self?.present(slot) }
+        overlay.onMinimizedChange = { [weak self] minimized in self?.scheduler.minimized = minimized }
 
         // Debug: `KettlebellCoach --snack SA` opens that snack now (SA/SB/SC strength, K1/K2 skill, M1-M3 mobility;
         // add --swings for the week-3+ versions, --windowed for a normal window, --exercise ID for one move,
@@ -74,6 +75,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
     }
 
+    func restoreOverlay() {
+        overlay.restore()
+    }
+
     /// From the menu: change today's check-in (pain can change during the day). Re-plans the rest of the day.
     func updateCheckIn() {
         guard !scheduler.overlayVisible else { return }
@@ -92,7 +97,7 @@ struct KettlebellCoachApp: App {
 
     var body: some Scene {
         MenuBarExtra {
-            MenuView(store: delegate.store, scheduler: delegate.scheduler, updateCheckIn: delegate.updateCheckIn)
+            MenuView(store: delegate.store, scheduler: delegate.scheduler, updateCheckIn: delegate.updateCheckIn, restore: delegate.restoreOverlay)
         } label: {
             MenuLabel(store: delegate.store)
         }

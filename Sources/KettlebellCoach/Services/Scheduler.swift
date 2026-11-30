@@ -17,6 +17,8 @@ final class Scheduler {
     var overlayVisible: Bool { presentedSlot != nil }
 
     private(set) var waitingForCall = false
+    /// The open snack or check-in is minimized (it comes back on its own, or from the menu).
+    var minimized = false
     private var lastInCall: Date?
     private var snoozes: [String: (count: Int, until: Date)] = [:]
     private var timer: Timer?

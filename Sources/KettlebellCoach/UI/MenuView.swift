@@ -4,6 +4,7 @@ struct MenuView: View {
     let store: Store
     let scheduler: Scheduler
     let updateCheckIn: () -> Void
+    let restore: () -> Void
     @Environment(\.openWindow) private var openWindow
 
     var body: some View {
@@ -39,6 +40,15 @@ struct MenuView: View {
                     }
                 }
                 .fixedSize(horizontal: false, vertical: true)
+            }
+
+            if scheduler.minimized {
+                HStack {
+                    Label("Snack minimized. It comes back in \(Int(OverlayController.returnAfter / 60)) min.", systemImage: "arrow.down.right.and.arrow.up.left")
+                        .foregroundStyle(.orange)
+                    Spacer()
+                    Button("Bring it back") { restore() }
+                }
             }
 
             if scheduler.waitingForCall {

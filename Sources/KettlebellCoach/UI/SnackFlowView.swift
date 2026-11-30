@@ -20,6 +20,7 @@ struct SnackFlowView: View {
     /// Why today's plan was adjusted (check-in, recent days).
     var notes: [String] = []
     let snoozesLeft: Int
+    let minimize: () -> Void
     let finish: (SnackOutcome) -> Void
 
     @State private var stage = Stage.prompt
@@ -59,6 +60,7 @@ struct SnackFlowView: View {
             .padding(48)
         }
         .foregroundStyle(.white)
+        .overlay(alignment: .topTrailing) { MinimizeButton(minimize: minimize) }
         .preferredColorScheme(.dark)
         .onReceive(ticker) { tick($0) }
         .onAppear {
@@ -318,6 +320,8 @@ struct SnackFlowView: View {
 
 /// Shown on every other display while a snack is open.
 struct BlockerView: View {
+    let minimize: () -> Void
+
     var body: some View {
         ZStack {
             Color(white: 0.08).ignoresSafeArea()
@@ -328,5 +332,6 @@ struct BlockerView: View {
             }
             .foregroundStyle(.white)
         }
+        .overlay(alignment: .topTrailing) { MinimizeButton(minimize: minimize) }
     }
 }

@@ -7,14 +7,21 @@ private final class OverlayWindow: NSWindow {
 }
 
 /// Covers every display, above full-screen apps and on every Space, until the snack is resolved.
+/// It can always be minimized: the snack keeps its place and comes back after `returnAfter`, or from the menu bar.
 final class OverlayController {
+    static let returnAfter: TimeInterval = 10 * 60
+
     private var windows: [NSWindow] = []
+    private var returnTimer: Timer?
+    private(set) var minimized = false
+    /// Called when the overlay is minimized (true) or brought back (false).
+    var onMinimizedChange: ((Bool) -> Void)?
 
     /// Debug: show the snack in one ordinary window instead of taking over every display.
     var windowed = false
 
     func show(slot: Slot, notes: [String], snoozesLeft: Int, finish: @escaping (SnackOutcome) -> Void) {
-        present(AnyView(SnackFlowView(slot: slot, notes: notes, snoozesLeft: snoozesLeft) { [weak self] outcome in
+        present(AnyView(SnackFlowView(slot: slot, notes: notes, snoozesLeft: snoozesLeft, minimize: { [weak self] in self?.minimize() }) { [weak self] outcome in
             Speech.shared.stop()
             self?.close()
             finish(outcome)
@@ -22,10 +29,29 @@ final class OverlayController {
     }
 
     func showCheckIn(day: String, existing: CheckIn?, recent: [CheckIn], finish: @escaping (CheckIn) -> Void) {
-        present(AnyView(CheckInView(day: day, existing: existing, recent: recent) { [weak self] checkIn in
+        present(AnyView(CheckInView(day: day, existing: existing, recent: recent, minimize: { [weak self] in self?.minimize() }) { [weak self] checkIn in
             self?.close()
             finish(checkIn)
         }))
+    }
+
+    func minimize() {
+        guard !windows.isEmpty, !minimized else { return }
+        Speech.shared.stop()
+        windows.forEach { $0.orderOut(nil) }
+        minimized = true
+        onMinimizedChange?(true)
+        returnTimer = Timer.scheduledTimer(withTimeInterval: Self.returnAfter, repeats: false) { [weak self] _ in self?.restore() }
+    }
+
+    func restore() {
+        returnTimer?.invalidate()
+        guard minimized else { return }
+        minimized = false
+        onMinimizedChange?(false)
+        windows.forEach { $0.orderFrontRegardless() }
+        windows.first?.makeKey()
+        NSApp.activate(ignoringOtherApps: true)
     }
 
     private func present(_ content: AnyView) {
@@ -42,10 +68,11 @@ final class OverlayController {
             }
             window.isReleasedWhenClosed = false
             window.backgroundColor = .black
-            let host = NSHostingView(rootView: screen == main ? content : AnyView(BlockerView()))
+            let host = NSHostingView(rootView: screen == main ? content : AnyView(BlockerView(minimize: { [weak self] in self?.minimize() })))
             host.sizingOptions = [] // keep the window exactly the screen's size, whatever the content wants
             window.contentView = host
-            windows.append(window)
+            // Main display's window first, so restore() makes it key.
+            if screen == main { windows.insert(window, at: 0) } else { windows.append(window) }
             window.orderFrontRegardless()
             if screen == main { window.makeKey() }
         }
@@ -53,7 +80,27 @@ final class OverlayController {
     }
 
     func close() {
+        returnTimer?.invalidate()
+        if minimized { minimized = false; onMinimizedChange?(false) }
         windows.forEach { $0.orderOut(nil) }
         windows.removeAll()
+    }
+}
+
+/// Top-right button on every overlay screen. ⌘M works too.
+struct MinimizeButton: View {
+    let minimize: () -> Void
+
+    var body: some View {
+        Button(action: minimize) {
+            Label("Minimize", systemImage: "arrow.down.right.and.arrow.up.left")
+                .padding(.horizontal, 12).padding(.vertical, 7)
+                .background(.white.opacity(0.12), in: Capsule())
+        }
+        .buttonStyle(.plain)
+        .foregroundStyle(.white)
+        .keyboardShortcut("m", modifiers: .command)
+        .help("Hide this for \(Int(OverlayController.returnAfter / 60)) minutes. Bring it back any time from the menu bar.")
+        .padding(20)
     }
 }

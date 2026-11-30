@@ -5,9 +5,11 @@ struct CheckInView: View {
     let day: String
     let recent: [CheckIn]
     let finish: (CheckIn) -> Void
+    let minimize: () -> Void
     @State private var checkIn: CheckIn
 
-    init(day: String, existing: CheckIn?, recent: [CheckIn], finish: @escaping (CheckIn) -> Void) {
+    init(day: String, existing: CheckIn?, recent: [CheckIn], minimize: @escaping () -> Void, finish: @escaping (CheckIn) -> Void) {
+        self.minimize = minimize
         self.day = day
         self.recent = recent
         self.finish = finish
@@ -81,6 +83,7 @@ struct CheckInView: View {
             .padding(48)
         }
         .foregroundStyle(.white)
+        .overlay(alignment: .topTrailing) { MinimizeButton(minimize: minimize) }
         .preferredColorScheme(.dark)
     }
 
