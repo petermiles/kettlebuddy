@@ -30,34 +30,49 @@ struct BodyDiagram: View {
         }
     }
 
+    /// Drawing only; one transparent layer on top takes every click and hover and finds the muscle
+    /// under the pointer by its outline, so overlapping layers can't swallow clicks.
     private func figure(_ title: String, _ muscles: [BodyMapData.Muscle], canvasHeight: CGFloat) -> some View {
         let scale = Self.figureHeight / canvasHeight
+        let shapes = muscles.map { MuscleShape(polygons: $0.polygons, scale: scale) }
+        let bounds = CGRect(x: 0, y: 0, width: 1000 * scale, height: Self.figureHeight)
+
+        func area(at point: CGPoint) -> PainArea? {
+            for i in muscles.indices.reversed() where muscles[i].area != nil {
+                if shapes[i].path(in: bounds).contains(point) { return muscles[i].area }
+            }
+            return nil
+        }
+
         return VStack(spacing: 8) {
             Text(title).font(.headline).foregroundStyle(.secondary)
             ZStack(alignment: .topLeading) {
                 ForEach(muscles.indices, id: \.self) { i in
-                    let muscle = muscles[i]
-                    let shape = MuscleShape(polygons: muscle.polygons, scale: scale)
-                    if let area = muscle.area {
-                        let level = checkIn.level(area)
-                        let isHovered = hovered == area
-                        shape
+                    if let a = muscles[i].area {
+                        let level = checkIn.level(a)
+                        let isHovered = hovered == a
+                        shapes[i]
                             .fill(level > 0 ? Self.colors[level] : .white.opacity(isHovered ? 0.4 : 0.22))
-                            .overlay { shape.stroke(isHovered ? Color.white : Color.white.opacity(0.35), lineWidth: isHovered ? 1.5 : 0.6) }
-                            .contentShape(shape)
-                            .onHover { inside in hovered = inside ? area : (hovered == area ? nil : hovered) }
-                            .onTapGesture {
-                                let next = (level + 1) % 4
-                                checkIn.pain[area.rawValue] = next == 0 ? nil : next
-                            }
-                            .help(area.label)
+                            .overlay { shapes[i].stroke(isHovered ? Color.white : Color.white.opacity(0.35), lineWidth: isHovered ? 1.5 : 0.6) }
                     } else {
-                        shape.fill(.white.opacity(0.08))
-                            .allowsHitTesting(false)
+                        shapes[i].fill(.white.opacity(0.08))
                     }
                 }
+                Color.clear
+                    .contentShape(Rectangle())
+                    .onContinuousHover { phase in
+                        switch phase {
+                        case .active(let point): hovered = area(at: point)
+                        case .ended: hovered = nil
+                        }
+                    }
+                    .gesture(SpatialTapGesture().onEnded { tap in
+                        guard let a = area(at: tap.location) else { return }
+                        let next = (checkIn.level(a) + 1) % 4
+                        checkIn.pain[a.rawValue] = next == 0 ? nil : next
+                    })
             }
-            .frame(width: 1000 * scale, height: Self.figureHeight, alignment: .topLeading)
+            .frame(width: bounds.width, height: bounds.height, alignment: .topLeading)
         }
     }
 }

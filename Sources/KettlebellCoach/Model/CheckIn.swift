@@ -1,7 +1,7 @@
 import Foundation
 
 enum PainArea: String, Codable, CaseIterable, Identifiable {
-    case neck, upperBack, shoulders, wrists, lowerBack, hips, thighs, hamstrings, knees, calvesAnkles
+    case neck, upperBack, shoulders, chest, core, arms, wrists, lowerBack, hips, thighs, hamstrings, knees, calvesAnkles
 
     var id: String { rawValue }
 
@@ -13,7 +13,10 @@ enum PainArea: String, Codable, CaseIterable, Identifiable {
         case .wrists: "Wrists / hands"
         case .lowerBack: "Lower back"
         case .hips: "Hips / glutes"
-        case .thighs: "Front of thighs"
+        case .thighs: "Thighs"
+        case .chest: "Chest"
+        case .core: "Abs / core"
+        case .arms: "Arms"
         case .hamstrings: "Hamstrings"
         case .knees: "Knees"
         case .calvesAnkles: "Calves / ankles"
@@ -60,10 +63,10 @@ enum Tailor {
     /// Body areas each move puts load on.
     static let loads: [String: [PainArea]] = [
         Library.deadlift.id: [.lowerBack, .hamstrings, .hips],
-        Library.swing.id: [.lowerBack, .hamstrings, .hips, .shoulders, .wrists],
+        Library.swing.id: [.lowerBack, .hamstrings, .hips, .shoulders, .wrists, .core],
         Library.gobletSquat.id: [.knees, .thighs, .hips, .wrists],
-        Library.row.id: [.shoulders, .upperBack, .neck, .wrists, .lowerBack],
-        Library.suitcaseMarch.id: [.shoulders, .wrists, .neck],
+        Library.row.id: [.shoulders, .upperBack, .neck, .wrists, .lowerBack, .arms],
+        Library.suitcaseMarch.id: [.shoulders, .wrists, .neck, .core, .arms],
         Library.hingeDrill.id: [.lowerBack],
         Library.hipFlexorStretch.id: [.knees],
         Library.ankleRock.id: [.knees],
