@@ -302,20 +302,18 @@ private struct SettingsTab: View {
                     get: { store.settings.voiceID ?? "" },
                     set: { id in store.updateSettings { $0.voiceID = id.isEmpty ? nil : id } }
                 )) {
-                    Text("Best installed voice").tag("")
+                    Text("Automatic").tag("")
+                    Text("System voice (use Siri voices)").tag(Speech.systemVoiceID)
                     ForEach(Speech.englishVoices, id: \.identifier) { Text(Speech.label($0)).tag($0.identifier) }
                 }
                 HStack {
                     Button("Test voice") { Speech.shared.say("Snap your hips forward and squeeze your glutes. Rest 45 seconds.", force: true) }
-                    if !Speech.hasNaturalVoice {
-                        Text("Only basic voices are installed.").foregroundStyle(.orange)
-                    }
                     Spacer()
-                    Button("Download a natural voice…") {
+                    Button("Open Spoken Content settings…") {
                         NSWorkspace.shared.open(URL(string: "x-apple.systempreferences:com.apple.Accessibility-Settings.extension?SpokenContent")!)
                     }
                 }
-                Text("In Spoken Content, open System voice › Manage Voices, pick English and download a Premium voice (for example Ava or Zoe). Then choose it here, or leave \"Best installed voice\".")
+                Text("Easiest natural voice: in Spoken Content, set System voice to one of the Siri voices at the top of its list, then pick \"System voice\" here. Automatic uses a Premium or Enhanced voice if you've downloaded one, otherwise the system voice.")
                     .font(.caption).foregroundStyle(.secondary)
             }
 

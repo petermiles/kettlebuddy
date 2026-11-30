@@ -1,10 +1,15 @@
 import AVFoundation
 
-/// Spoken cues during a snack. Uses the voice picked in the dashboard, else the best installed English voice
-/// (Premium, then Enhanced, then the default ones).
+/// Spoken cues during a snack.
+/// - "System voice": runs `/usr/bin/say`, which speaks with whatever System Settings › Accessibility ›
+///   Spoken Content › System voice is set to, including Siri voices that apps can't use directly.
+/// - Otherwise an installed voice by identifier, or the best installed English voice.
 final class Speech {
     static let shared = Speech()
+    static let systemVoiceID = "system"
+
     private let synth = AVSpeechSynthesizer()
+    private var sayProcess: Process?
     /// Debug flag (--mute) only; the dashboard setting lives in Program.settings.voiceEnabled.
     var enabled = true
 
@@ -22,19 +27,30 @@ final class Speech {
         return "\(v.name) (\(q), \(v.language))"
     }
 
-    var voice: AVSpeechSynthesisVoice? {
-        Program.settings.voiceID.flatMap(AVSpeechSynthesisVoice.init(identifier:)) ?? Self.englishVoices.first
+    /// Default when you haven't picked one: a Premium/Enhanced voice if installed, else the system voice.
+    private var choice: String {
+        Program.settings.voiceID ?? (Self.hasNaturalVoice ? "" : Self.systemVoiceID)
     }
 
     func say(_ text: String, force: Bool = false) {
         guard force || (enabled && Program.settings.voiceEnabled) else { return }
-        if synth.isSpeaking { synth.stopSpeaking(at: .word) }
+        stop()
+        if choice == Self.systemVoiceID {
+            let p = Process()
+            p.executableURL = URL(fileURLWithPath: "/usr/bin/say")
+            p.arguments = [text]
+            try? p.run()
+            sayProcess = p
+            return
+        }
         let u = AVSpeechUtterance(string: text)
-        u.voice = voice
+        u.voice = AVSpeechSynthesisVoice(identifier: choice) ?? Self.englishVoices.first
         synth.speak(u)
     }
 
     func stop() {
-        synth.stopSpeaking(at: .immediate)
+        if let p = sayProcess, p.isRunning { p.terminate() }
+        sayProcess = nil
+        if synth.isSpeaking { synth.stopSpeaking(at: .immediate) }
     }
 }
