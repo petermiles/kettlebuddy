@@ -161,8 +161,14 @@ final class Store {
     /// Logs a snack. Finishing a snack that was missed or skipped earlier today replaces that record (made up).
     /// Otherwise a slot that's already logged (a redo) or a negative index (a workout started by hand)
     /// is stored as an extra session on its own index, so the schedule's record stays as it was.
-    func log(_ status: SnackRecord.Status, slot: Slot, on date: Date, reason: String? = nil, rating: ExerciseProgress.Rating? = nil) {
+    /// `usedWeights` (exercise id → dial index) replaces the planned weight where you used a different one.
+    func log(_ status: SnackRecord.Status, slot: Slot, on date: Date, reason: String? = nil, rating: ExerciseProgress.Rating? = nil,
+             usedWeights: [String: Int] = [:]) {
         let day = Self.dayKey(date)
+        var snack = slot.snack
+        for i in snack.items.indices {
+            if let w = usedWeights[snack.items[i].exerciseID] { snack.items[i].weightIndex = w }
+        }
         var index = slot.index
         if index >= 0, status == .done,
            let made = records.firstIndex(where: { $0.day == day && $0.slot == index && $0.status != .done }) {
@@ -173,18 +179,20 @@ final class Store {
             index = Self.extraSlotBase + records.filter { $0.day == day && $0.slot >= Self.extraSlotBase }.count
         }
         records.append(SnackRecord(
-            day: day, slot: index, snackID: slot.snack.id, title: slot.snack.title, kind: slot.snack.kind,
+            day: day, slot: index, snackID: snack.id, title: snack.title, kind: snack.kind,
             status: status, reason: reason, rating: rating,
-            swingReps: status == .done ? slot.snack.swingReps : 0,
-            minutes: status == .done ? slot.snack.minutes : 0,
-            items: slot.snack.itemLines,
+            swingReps: status == .done ? snack.swingReps : 0,
+            minutes: status == .done ? snack.minutes : 0,
+            items: snack.itemLines,
             at: Date()
         ))
         if let rating, status == .done {
-            for item in slot.snack.items where item.exercise.kind == .bell {
-                var p = progress[item.exerciseID] ?? ExerciseProgress(for: item.exercise)
-                p.apply(rating, exercise: item.exercise)
+            for item in snack.items where item.exercise.kind == .bell {
                 let old = progress[item.exerciseID] ?? ExerciseProgress(for: item.exercise)
+                var p = old
+                // Rate against what you actually lifted: a changed weight becomes the new starting point.
+                if let w = usedWeights[item.exerciseID], w != p.weightIndex { p.weightIndex = w; p.easyStreak = 0 }
+                p.apply(rating, exercise: item.exercise)
                 if (p.weightIndex, p.reps) != (old.weightIndex, old.reps) {
                     progressHistory.append(ProgressEntry(date: Date(), exerciseID: item.exerciseID, weightIndex: p.weightIndex, reps: p.reps))
                 }

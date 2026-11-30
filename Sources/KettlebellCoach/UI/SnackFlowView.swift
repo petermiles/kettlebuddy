@@ -9,7 +9,8 @@ struct SnackStep {
 }
 
 enum SnackOutcome {
-    case done(ExerciseProgress.Rating?)
+    /// Finished. `weights` holds the dial setting actually used where it differs from the plan (exercise id → dial index).
+    case done(ExerciseProgress.Rating?, weights: [String: Int])
     case skipped(String)
     case snoozed
 }
@@ -43,6 +44,8 @@ struct SnackFlowView: View {
     @State private var startedAt = Date()
     @State private var endedAt: Date?
     @State private var now = Date()
+    /// Bell weights you changed on the finish screen (exercise id → dial index), e.g. kept last round's plates.
+    @State private var usedWeights: [String: Int] = [:]
     @FocusState private var reasonFocused: Bool
 
     private let ticker = Timer.publish(every: 0.25, on: .main, in: .common).autoconnect()
@@ -578,7 +581,7 @@ struct SnackFlowView: View {
             if let reps = item.reps {
                 let total = item.sets * reps * sides
                 s.reps += total
-                if let w = item.weightIndex { s.pounds += Double(total) * Kettlebell.weight(w) }
+                if let w = item.weightIndex { s.pounds += Double(total) * Kettlebell.weight(usedWeights[item.exerciseID] ?? w) }
             }
             if let seconds = item.seconds { s.heldSeconds += item.sets * seconds * sides }
         }
@@ -607,12 +610,13 @@ struct SnackFlowView: View {
             }
 
             if hasBellItems {
+                weightsUsed
                 VStack(spacing: 16) {
                     Text("How did the bell work feel?")
                         .font(.system(size: 26, weight: .semibold))
                     HStack(spacing: 16) {
                         ForEach(ExerciseProgress.Rating.allCases, id: \.self) { r in
-                            Button { finish(.done(r)) } label: {
+                            Button { finish(.done(r, weights: changedWeights)) } label: {
                                 Text(r.label).font(.system(size: 24, weight: .bold)).frame(width: 220, height: 60)
                             }
                             .buttonStyle(.bordered)
@@ -626,7 +630,7 @@ struct SnackFlowView: View {
                         .frame(maxWidth: 760)
                 }
             } else {
-                Button { finish(.done(nil)) } label: {
+                Button { finish(.done(nil, weights: [:])) } label: {
                     Text("Done").font(.system(size: 24, weight: .bold)).frame(width: 240, height: 60)
                 }
                 .buttonStyle(.borderedProminent)
@@ -636,6 +640,41 @@ struct SnackFlowView: View {
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
+
+    private var changedWeights: [String: Int] {
+        usedWeights.filter { id, w in snack.items.first { $0.exerciseID == id }?.weightIndex != w }
+    }
+
+    /// One row per bell move: the weight it asked for, changeable to what you actually used.
+    private var weightsUsed: some View {
+        VStack(spacing: 10) {
+            Text("Weight you used").font(.system(size: 22, weight: .semibold))
+            ForEach(snack.items.filter { $0.weightIndex != nil }) { item in
+                let planned = item.weightIndex ?? 0
+                HStack(spacing: 16) {
+                    Text(item.exercise.name).font(.system(size: 20))
+                        .frame(width: 320, alignment: .trailing)
+                    Picker("Weight for \(item.exercise.name)", selection: Binding(
+                        get: { usedWeights[item.exerciseID] ?? planned },
+                        set: { usedWeights[item.exerciseID] = $0 }
+                    )) {
+                        ForEach(0...Kettlebell.maxIndex, id: \.self) { i in
+                            Text(Kettlebell.label(i) + (i == planned ? " (planned)" : "")).tag(i)
+                        }
+                    }
+                    .labelsHidden()
+                    .pickerStyle(.menu)
+                    .frame(width: 200)
+                    .controlSize(.large)
+                }
+            }
+            Text("Used a different weight, like the one from last time? Change it here so your log and progression stay right.")
+                .font(.system(size: 16))
+                .foregroundStyle(softText)
+                .multilineTextAlignment(.center)
+                .frame(maxWidth: 700)
+        }
     }
 
     private func statCard(_ value: String, _ label: String) -> some View {

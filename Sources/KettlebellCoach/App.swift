@@ -114,7 +114,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         overlay.show(slot: slot, notes: store.plan(for: now).notes, snoozesLeft: scheduler.snoozesLeft(slot)) { [weak self] outcome in
             guard let self else { return }
             switch outcome {
-            case .done(let rating): store.log(.done, slot: slot, on: Date(), rating: rating)
+            case .done(let rating, let weights): store.log(.done, slot: slot, on: Date(), rating: rating, usedWeights: weights)
             case .skipped(let reason): store.log(.skipped, slot: slot, on: Date(), reason: reason)
             case .snoozed: scheduler.snooze(slot)
             }
