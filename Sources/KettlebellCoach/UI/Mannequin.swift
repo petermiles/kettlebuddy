@@ -7,7 +7,7 @@ private func rad(_ deg: Double) -> CGFloat { CGFloat(deg * .pi / 180) }
 /// Its left side is +x (s = +1), its right side is -x (s = -1).
 final class MannequinRig {
     static let thigh: CGFloat = 0.44, shin: CGFloat = 0.43, ankleHeight: CGFloat = 0.07
-    static let upperArm: CGFloat = 0.29, forearm: CGFloat = 0.27
+    static let upperArm: CGFloat = 0.32, forearm: CGFloat = 0.34
     static let hipOffset: CGFloat = 0.1, shoulderOffset: CGFloat = 0.19
 
     let root = SCNNode()
@@ -17,6 +17,17 @@ final class MannequinRig {
     private var shoulder: [SCNNode] = [], armTwist: [SCNNode] = [], elbow: [SCNNode] = [], hand: [SCNNode] = []
     private let bell = SCNNode()
     private var bodyParts: [BodyPart: [SCNMaterial]] = [:]
+    /// IK targets the last `apply` couldn't reach ("left hand short by 0.12 m"), for the `--render` tool.
+    private(set) var misses: [String] = []
+
+    /// Shoulder and hip joint positions (floor frame, metres), to help place IK targets within reach.
+    var jointReport: String {
+        func f(_ n: SCNNode) -> String {
+            let v = n.simdWorldPosition
+            return String(format: "(%.2f, %.2f, %.2f)", v.x, v.y, v.z)
+        }
+        return "shoulders L\(f(shoulder[0])) R\(f(shoulder[1])), hips L\(f(hip[0])) R\(f(hip[1]))"
+    }
 
     private let wood: SCNMaterial = {
         let m = SCNMaterial()
@@ -150,31 +161,38 @@ final class MannequinRig {
     }
 
     func apply(_ p: Pose) {
-        // Legs: index 0 = left, 1 = right.
-        let legs = [(p.hipL, p.kneeL), (p.hipR, p.kneeR)]
-        var reach: [(down: CGFloat, fwd: CGFloat)] = []
-        for (i, (h, k)) in legs.enumerated() {
-            let s: Double = i == 0 ? 1 : -1
-            hip[i].eulerAngles = SCNVector3(-rad(h), 0, rad(s * p.legOut))
-            knee[i].eulerAngles = SCNVector3(rad(k), 0, 0)
-            // Keep the foot flat on the floor, also when the whole body is tipped (bridges, lying moves).
-            ankle[i].eulerAngles = SCNVector3(rad(h - k - p.bodyPitch), 0, 0)
-            let down = Self.thigh * cos(rad(h)) + Self.shin * cos(rad(h - k))
-            let fwd = Self.thigh * sin(rad(h)) + Self.shin * sin(rad(h - k))
-            reach.append((down, fwd))
-        }
-        // The straighter leg is the standing leg: keep its foot planted at the origin.
+        misses = []
         // Whole-body tilt (floor work): rotate the pelvis, which carries legs and spine.
         pelvis.eulerAngles = SCNVector3(rad(p.bodyPitch), 0, -rad(p.bodyRoll))
-        if let height = p.hipHeight {
-            pelvis.position = SCNVector3(0, CGFloat(height), 0)
-        } else if p.kneel {
-            // Right knee on the floor: the right thigh holds the pelvis up.
-            let h = rad(p.hipR)
-            pelvis.position = SCNVector3(0, Self.thigh * cos(h) + 0.06, -Self.thigh * sin(h) - 0.25)
+
+        if let at = p.pelvisAt {
+            pelvis.position = SCNVector3(at.x, at.y, at.z)
+            solveLegs(p)
         } else {
-            let stance = reach[0].down >= reach[1].down ? reach[0] : reach[1]
-            pelvis.position = SCNVector3(0, stance.down + Self.ankleHeight, -stance.fwd)
+            // Legs from joint angles: index 0 = left, 1 = right.
+            let legs = [(p.hipL, p.kneeL), (p.hipR, p.kneeR)]
+            var reach: [(down: CGFloat, fwd: CGFloat)] = []
+            for (i, (h, k)) in legs.enumerated() {
+                let s: Double = i == 0 ? 1 : -1
+                hip[i].eulerAngles = SCNVector3(-rad(h), 0, rad(s * p.legOut))
+                knee[i].eulerAngles = SCNVector3(rad(k), 0, 0)
+                // Keep the foot flat on the floor, also when the whole body is tipped (bridges, lying moves).
+                ankle[i].eulerAngles = SCNVector3(rad(h - k - p.bodyPitch), 0, 0)
+                let down = Self.thigh * cos(rad(h)) + Self.shin * cos(rad(h - k))
+                let fwd = Self.thigh * sin(rad(h)) + Self.shin * sin(rad(h - k))
+                reach.append((down, fwd))
+            }
+            if let height = p.hipHeight {
+                pelvis.position = SCNVector3(0, CGFloat(height), 0)
+            } else if p.kneel {
+                // Right knee on the floor: the right thigh holds the pelvis up.
+                let h = rad(p.hipR)
+                pelvis.position = SCNVector3(0, Self.thigh * cos(h) + 0.06, -Self.thigh * sin(h) - 0.25)
+            } else {
+                // The straighter leg is the standing leg: keep its foot planted at the origin.
+                let stance = reach[0].down >= reach[1].down ? reach[0] : reach[1]
+                pelvis.position = SCNVector3(0, stance.down + Self.ankleHeight, -stance.fwd)
+            }
         }
 
         // Spine: half the lean at each segment, curve adds to the upper back.
@@ -183,17 +201,85 @@ final class MannequinRig {
         neck.eulerAngles = SCNVector3(rad(p.neck), 0, -rad(p.neckTilt))
         head.position = SCNVector3(0, 0.17, -CGFloat(p.headBack))
 
-        // Arms: armFwd is in world terms, so add back the torso's pitch.
+        // Arms: armFwd is in world terms, so add back the torso's pitch. A hand target overrides the angles.
         let torsoPitch = p.lean + p.curve + p.bodyPitch
         let arms = [(p.armFwdL, p.armOutL, p.armTwistL, p.elbowL), (p.armFwdR, p.armOutR, p.armTwistR, p.elbowR)]
+        let targets = [(p.handL, p.elbowDirL), (p.handR, p.elbowDirR)]
         for (i, (fwd, out, tw, el)) in arms.enumerated() {
-            let s: Double = i == 0 ? 1 : -1
-            shoulder[i].eulerAngles = SCNVector3(-rad(fwd + torsoPitch), 0, rad(s * out))
-            armTwist[i].eulerAngles = SCNVector3(0, rad(s * tw), 0)
+            let s: Float = i == 0 ? 1 : -1
+            if let target = targets[i].0 {
+                let pole = targets[i].1.map(Self.f3) ?? simd_float3(0.5 * s, -0.6, -0.6)
+                solveLimb(root: shoulder[i], twist: armTwist[i], joint: elbow[i], a: Float(Self.upperArm), b: Float(Self.forearm),
+                          target: Self.f3(target), pole: pole, bendSign: 1, name: i == 0 ? "left hand" : "right hand")
+                continue
+            }
+            shoulder[i].eulerAngles = SCNVector3(-rad(fwd + torsoPitch), 0, rad(Double(s) * out))
+            armTwist[i].eulerAngles = SCNVector3(0, rad(Double(s) * tw), 0)
             elbow[i].eulerAngles = SCNVector3(-rad(el), 0, 0)
         }
 
         placeBell(p)
+    }
+
+    private static func f3(_ v: P3) -> simd_float3 { simd_float3(Float(v.x), Float(v.y), Float(v.z)) }
+
+    /// Legs by inverse kinematics: ankles to the foot targets, knees toward `kneeDir`, feet flat.
+    private func solveLegs(_ p: Pose) {
+        let forward = pelvis.simdWorldOrientation.act(simd_float3(0, 0, 1))
+        let width = Double(Self.hipOffset) + 0.9 * sin(p.legOut * .pi / 180)
+        let feet = [p.footL ?? P3(width, 0, 0), p.footR ?? P3(-width, 0, 0)]
+        for i in 0..<2 {
+            let s: Float = i == 0 ? 1 : -1
+            let pole = p.kneeDir.map(Self.f3) ?? simd_normalize(forward + simd_float3(0.25 * s, 0, 0))
+            let ankleAt = Self.f3(feet[i]) + simd_float3(0, Float(Self.ankleHeight), 0)
+            solveLimb(root: hip[i], twist: nil, joint: knee[i], a: Float(Self.thigh), b: Float(Self.shin),
+                      target: ankleAt, pole: pole, bendSign: -1, name: i == 0 ? "left foot" : "right foot")
+            // Feet on the floor lie flat; feet in the air (lying moves) sit square to the shin, toes along `forward`.
+            if ankleAt.y < 0.2 {
+                ankle[i].simdWorldOrientation = simd_quatf(ix: 0, iy: 0, iz: 0, r: 1)
+            } else {
+                let up = simd_normalize(knee[i].simdWorldPosition - ankle[i].simdWorldPosition)
+                let toes = Self.perpendicular(forward, to: up)
+                ankle[i].simdWorldOrientation = simd_quatf(simd_float3x3(columns: (simd_cross(up, toes), up, toes)))
+            }
+        }
+    }
+
+    /// Two-bone IK. Both bones hang along the node's -y. The `joint` node bends about its x axis: an elbow
+    /// (`bendSign` +1) folds the lower bone toward +z, a knee (-1) toward -z. The middle joint goes toward `pole`.
+    private func solveLimb(root: SCNNode, twist: SCNNode?, joint: SCNNode, a: Float, b: Float,
+                           target: simd_float3, pole: simd_float3, bendSign: Float, name: String) {
+        let start = root.simdWorldPosition
+        var axis = target - start
+        if simd_length(axis) < 1e-4 { axis = simd_float3(0, -1e-4, 0) }
+        let dir = simd_normalize(axis)
+        let d = min(max(simd_length(axis), abs(a - b) + 0.01), a + b - 0.0005)
+        let x = (a * a - b * b + d * d) / (2 * d)
+        let h = sqrt(max(a * a - x * x, 0))
+        let bend = Self.perpendicular(pole, to: dir)
+        let mid = start + dir * x + bend * h
+        let end = start + dir * d
+        let miss = simd_length(target - end)
+        if miss > 0.02 { misses.append(String(format: "%@ short by %.2f m", name, miss)) }
+        let upper = simd_normalize(mid - start)
+        let lower = simd_normalize(end - mid)
+        // Frame: -y along the upper bone, the bend direction on ±z.
+        let y = -upper
+        let z = Self.perpendicular(lower, to: upper, fallback: bend) * bendSign
+        let xAxis = simd_cross(y, z)
+        twist?.simdOrientation = simd_quatf(ix: 0, iy: 0, iz: 0, r: 1)
+        root.simdWorldOrientation = simd_quatf(simd_float3x3(columns: (xAxis, y, z)))
+        let angle = acos(simd_clamp(simd_dot(upper, lower), -1, 1))
+        joint.simdOrientation = simd_quatf(angle: -angle * bendSign, axis: simd_float3(1, 0, 0))
+    }
+
+    /// Unit part of `v` at right angles to unit vector `n`; `fallback` (or any perpendicular) when `v` is parallel to `n`.
+    private static func perpendicular(_ v: simd_float3, to n: simd_float3, fallback: simd_float3? = nil) -> simd_float3 {
+        let p = v - n * simd_dot(v, n)
+        if simd_length(p) > 1e-4 { return simd_normalize(p) }
+        if let fallback { return perpendicular(fallback, to: n) }
+        let other = abs(n.z) < 0.9 ? simd_float3(0, 0, 1) : simd_float3(1, 0, 0)
+        return simd_normalize(simd_cross(n, simd_cross(other, n)))
     }
 
     private func placeBell(_ p: Pose) {
@@ -207,10 +293,23 @@ final class MannequinRig {
         bell.isHidden = false
         let grip = hands.map { simd_float3(hand[$0].worldPosition) }.reduce(.zero, +) / Float(hands.count)
         let elbowPos = hands.map { simd_float3(elbow[$0].worldPosition) }.reduce(.zero, +) / Float(hands.count)
-        let down: simd_float3 = p.hang == .alongArm ? simd_normalize(grip - elbowPos) : simd_float3(0, -1, 0)
+        let outward = simd_float3(hands == [0] ? 1 : hands == [1] ? -1 : 0, 0, 0)
+        let down: simd_float3
+        switch p.hang {
+        case .hanging: down = simd_float3(0, -1, 0)
+        case .alongArm: down = simd_normalize(grip - elbowPos)
+        case .rack: down = simd_normalize(simd_normalize(elbowPos - grip) + outward * 0.5 + simd_float3(0, -0.3, 0))
+        case .bottomsUp: down = simd_float3(0, 1, 0)
+        }
         bell.simdPosition = grip
-        bell.simdOrientation = simd_quatf(from: simd_float3(0, -1, 0), to: down)
-        keepBellOutsideBody()
+        bell.simdOrientation = Self.rotation(from: simd_float3(0, -1, 0), to: down)
+        if p.hang != .bottomsUp { keepBellOutsideBody() }
+    }
+
+    /// Shortest rotation taking unit `a` to unit `b`, also when they point in opposite directions.
+    private static func rotation(from a: simd_float3, to b: simd_float3) -> simd_quatf {
+        if simd_dot(a, b) < -0.9999 { return simd_quatf(angle: .pi, axis: perpendicular(simd_float3(1, 0, 0), to: a)) }
+        return simd_quatf(from: a, to: b)
     }
 
     /// Body parts as capsules (segment between two joints plus a radius), in world space.
@@ -229,12 +328,13 @@ final class MannequinRig {
         return caps
     }
 
-    /// Moves the bell (never the body) so the ball doesn't sink into a body part or the floor.
+    /// Swings the ball about the handle (which stays in the hand, never moving the body) so it doesn't sink
+    /// into a body part or the floor.
     private func keepBellOutsideBody() {
         let ballRadius: Float = 0.095
-        let ballOffset = simd_float3(0, -0.13, 0)
-        var center = bell.simdPosition + bell.simdOrientation.act(ballOffset)
-        let start = center
+        let reach: Float = 0.13
+        let grip = bell.simdPosition
+        var center = grip + bell.simdOrientation.act(simd_float3(0, -reach, 0))
         let caps = bodyCapsules()
         for _ in 0..<8 {
             for (a, b, r) in caps {
@@ -250,8 +350,9 @@ final class MannequinRig {
                 }
             }
             center.y = max(center.y, ballRadius)
+            center = grip + simd_normalize(center - grip) * reach
         }
-        bell.simdPosition += center - start
+        bell.simdOrientation = Self.rotation(from: simd_float3(0, -1, 0), to: simd_normalize(center - grip))
     }
 }
 
@@ -369,5 +470,70 @@ struct MannequinView: NSViewRepresentable {
         c.speed = speed
         c.paused = paused
         c.onPhase = { phase = $0 }
+    }
+}
+
+/// Offscreen contact sheet of an exercise's motion, for checking poses without opening the app
+/// (`KettlebellCoach --render <id,id|all> <folder>`). One row per keyframe and one halfway through each move;
+/// columns are a three-quarter view, a side view (figure facing left) and a front view.
+enum PoseSheet {
+    static func render(_ exercise: Exercise, to url: URL, cell: CGFloat = 320) throws {
+        let controller = MannequinController(exercise: exercise)
+        controller.scene.background.contents = NSColor(white: 0.12, alpha: 1)
+        let renderer = SCNRenderer(device: MTLCreateSystemDefaultDevice(), options: nil)
+        renderer.scene = controller.scene
+        let views = [
+            (SCNVector3(2.5, 1.5, 2.6), SCNVector3(0, 0.7, 0)),
+            (SCNVector3(3.7, 0.9, 0), SCNVector3(0, 0.7, 0)),
+            (SCNVector3(0, 1.2, 3.7), SCNVector3(0, 0.75, 0)),
+        ]
+        let cameras = views.map { position, target -> SCNNode in
+            let node = SCNNode()
+            node.camera = SCNCamera()
+            node.camera?.fieldOfView = 40
+            node.position = position
+            node.look(at: target)
+            controller.scene.rootNode.addChildNode(node)
+            return node
+        }
+        let keys = exercise.motion.keyframes
+        var rows: [(Pose, String)] = []
+        for (i, k) in keys.enumerated() {
+            rows.append((k.pose, "\(i + 1). \(k.label)"))
+            if keys.count > 1 {
+                let next = keys[(i + 1) % keys.count]
+                rows.append((Pose.lerp(k.pose, next.pose, 0.5), "\(i + 1)→\((i + 1) % keys.count + 1) halfway"))
+            }
+        }
+        let header: CGFloat = 36
+        let size = NSSize(width: cell * CGFloat(cameras.count), height: cell * CGFloat(rows.count) + header)
+        let font: [NSAttributedString.Key: Any] = [.font: NSFont.boldSystemFont(ofSize: 15), .foregroundColor: NSColor.white]
+        let sheet = NSImage(size: size)
+        sheet.lockFocus()
+        NSColor(white: 0.05, alpha: 1).setFill()
+        NSRect(origin: .zero, size: size).fill()
+        (exercise.name + "  (" + exercise.id + ")" as NSString).draw(at: NSPoint(x: 10, y: size.height - 26), withAttributes: font)
+        for (r, (pose, label)) in rows.enumerated() {
+            controller.rig.apply(pose)
+            controller.rig.highlight(exercise.focus, pulse: 0.3)
+            let y = size.height - header - CGFloat(r + 1) * cell
+            for (c, camera) in cameras.enumerated() {
+                renderer.pointOfView = camera
+                let image = renderer.snapshot(atTime: 0, with: CGSize(width: cell, height: cell), antialiasingMode: .multisampling4X)
+                image.draw(in: NSRect(x: CGFloat(c) * cell, y: y, width: cell - 2, height: cell - 2))
+            }
+            (label as NSString).draw(at: NSPoint(x: 10, y: y + cell - 26), withAttributes: font)
+            let misses = controller.rig.misses
+            if !misses.isEmpty {
+                let red: [NSAttributedString.Key: Any] = [.font: NSFont.boldSystemFont(ofSize: 14), .foregroundColor: NSColor.systemRed]
+                (misses.joined(separator: ", ") as NSString).draw(at: NSPoint(x: 10, y: y + 8), withAttributes: red)
+            }
+            print("\(exercise.id) | \(label) | \(controller.rig.jointReport)" + (misses.isEmpty ? "" : " | MISS: " + misses.joined(separator: ", ")))
+        }
+        sheet.unlockFocus()
+        guard let tiff = sheet.tiffRepresentation, let png = NSBitmapImageRep(data: tiff)?.representation(using: .png, properties: [:]) else {
+            throw CocoaError(.fileWriteUnknown)
+        }
+        try png.write(to: url)
     }
 }

@@ -173,8 +173,13 @@ enum Library {
         ],
         focus: [.glutes, .hamstrings, .core],
         motion: Motion(keyframes: [
-            Keyframe(pose: Pose.standing.with { $0.arms(fwd: 0, out: -9); $0.bell = .both; $0.legOut = 12 }, hold: 0.6, move: 1.3, label: "Stand tall, glutes tight"),
-            Keyframe(pose: hinge.with { $0.bell = .both }, hold: 0.5, move: 1.1, label: "Hips back, flat back"),
+            Keyframe(pose: Pose.standing.with {
+                $0.legOut = 12; $0.pelvisAt = P3(0, 0.92, 0); $0.grip(P3(0, 0.88, 0.12)); $0.bell = .both
+            }, hold: 0.6, move: 1.3, label: "Stand tall, glutes tight"),
+            Keyframe(pose: Pose.standing.with {
+                $0.legOut = 12; $0.pelvisAt = P3(0, 0.56, -0.3); $0.lean = 76; $0.neck = -30
+                $0.grip(P3(0, 0.27, 0.12)); $0.bell = .both
+            }, hold: 0.5, move: 1.1, label: "Hips back, flat back"),
         ]),
         startWeight: 2, repRange: 6...12, repStep: 2,
         category: .hinge, level: .beginner, primary: [.glutes, .hamstrings], secondary: [.lowerBack, .upperBack, .forearms, .abs], introWeek: 1

@@ -9,7 +9,15 @@ enum BellHang {
     case hanging
     /// Bell extends along the forearm (swing).
     case alongArm
+    /// Ball rests on the back of the forearm, outside the wrist (rack, presses, floor press, overhead carry).
+    case rack
+    /// Ball points straight up above the handle (bottoms-up press).
+    case bottomsUp
 }
+
+/// A point in the figure's floor frame, in metres: x = toward the figure's left, y = up, z = forward
+/// (the way the figure faces). The origin is on the floor, midway between the standing feet.
+typealias P3 = SIMD3<Double>
 
 /// Body parts the mannequin can light up while a cue is about them.
 enum BodyPart: String, CaseIterable {
@@ -44,6 +52,26 @@ struct Pose {
     var hipHeight: Double?
     /// Rolls the whole body onto its side (degrees, + = onto its right side), e.g. side plank.
     var bodyRoll = 0.0
+
+    // Inverse kinematics. Targets are points in the floor frame (see `P3`); a limb with a target ignores its
+    // joint angles above and bends to reach the target, so hands stay on the bell and feet stay on the floor.
+    /// Where each hand grips (the bell's handle when that hand holds it).
+    var handL: P3?, handR: P3?
+    /// Which way each elbow points (floor frame direction). nil = down, out and back.
+    var elbowDirL: P3?, elbowDirR: P3?
+    /// Pelvis centre. When set, the legs are solved too: the ankles go to `footL`/`footR`
+    /// (default: on the floor under the hips, at z = 0) and the knees point along `kneeDir`.
+    var pelvisAt: P3?
+    /// Floor point under each ankle (the ankle sits `ankleHeight` above it).
+    var footL: P3?, footR: P3?
+    /// Which way the knees point (floor frame direction). nil = the pelvis's forward, a little outward.
+    var kneeDir: P3?
+
+    /// Both hands on one handle centred at `p`, `width` apart.
+    mutating func grip(_ p: P3, width: Double = 0.09) {
+        handL = p + P3(width / 2, 0, 0)
+        handR = p - P3(width / 2, 0, 0)
+    }
 
     static let standing = Pose()
 
@@ -84,6 +112,15 @@ struct Pose {
         p.bodyPitch = m(a.bodyPitch, b.bodyPitch)
         p.bodyRoll = m(a.bodyRoll, b.bodyRoll)
         if let ha = a.hipHeight, let hb = b.hipHeight { p.hipHeight = m(ha, hb) } else { p.hipHeight = t < 0.5 ? a.hipHeight : b.hipHeight }
+        func v(_ x: P3?, _ y: P3?) -> P3? {
+            if let x, let y { return x + (y - x) * t }
+            return t < 0.5 ? x : y
+        }
+        p.handL = v(a.handL, b.handL); p.handR = v(a.handR, b.handR)
+        p.elbowDirL = v(a.elbowDirL, b.elbowDirL); p.elbowDirR = v(a.elbowDirR, b.elbowDirR)
+        p.pelvisAt = v(a.pelvisAt, b.pelvisAt)
+        p.footL = v(a.footL, b.footL); p.footR = v(a.footR, b.footR)
+        p.kneeDir = v(a.kneeDir, b.kneeDir)
         return p
     }
 }

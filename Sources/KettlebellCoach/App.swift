@@ -8,6 +8,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
     private var debugWindow: NSWindow?
 
     func applicationDidFinishLaunching(_ notification: Notification) {
+        // Tooling: `--render <id,id|all> <folder>` writes a pose contact sheet per exercise and quits.
+        let args = CommandLine.arguments
+        if let i = args.firstIndex(of: "--render"), i + 2 < args.count {
+            let ids = args[i + 1] == "all" ? Library.all.map(\.id) : args[i + 1].split(separator: ",").map(String.init)
+            let folder = URL(fileURLWithPath: args[i + 2])
+            try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+            for id in ids {
+                do { try PoseSheet.render(Library.exercise(id), to: folder.appendingPathComponent("\(id).png")) }
+                catch { print("\(id): \(error)") }
+            }
+            exit(0)
+        }
         // One copy only: launchd starts the app at login, and opening it from Finder or the Dock can start a
         // second process. A second copy asks the first to show its dashboard, then quits (no double prompts).
         let showDashboard = Notification.Name("com.petekincaid.kettlebellcoach.showDashboard")
@@ -49,7 +61,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         // Debug: `KettlebellCoach --snack SA` opens that snack now (SA/SB/SC strength, K1/K2 skill, M1-M3 mobility;
         // add --swings for the week-3+ versions, --windowed for a normal window, --exercise ID for one move,
         // --checkin to fill in a throwaway check-in first and see the snack tailored). Nothing is saved.
-        let args = CommandLine.arguments
         overlay.windowed = args.contains("--windowed")
         if let i = args.firstIndex(of: "--snack"), i + 1 < args.count {
             let code = args[i + 1]
