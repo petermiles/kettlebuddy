@@ -105,6 +105,7 @@ final class Store {
         }
         Program.settings = settings
         Store.current = self
+        HealthExport.sync(records)
     }
 
     func updateSettings(_ change: (inout Settings) -> Void) {
@@ -267,6 +268,7 @@ final class Store {
             }
         }
         save()
+        if status == .done { HealthExport.sync(records) }
     }
 
     func doneCount(on date: Date) -> Int {
