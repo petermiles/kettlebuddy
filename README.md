@@ -6,6 +6,17 @@ On the schedule you set (every hour from 9 to 5 on weekdays by default, or any i
 
 **Watch the 53-second tour:** [media/kettlebell-buddy.mp4](media/kettlebell-buddy.mp4)
 
+## Screenshots
+
+| | |
+|---|---|
+| ![A snack reminder with the plate diagram](media/screens/prompt.png) | ![Coaching a set with the 3D mannequin](media/screens/coach.png) |
+| **Snack time:** what's in it, and which plates to put on the bell | **Coaching:** a 3D demo, spoken cues and a timer for every set |
+| ![Morning check-in body map](media/screens/checkin.png) | ![Dashboard Today tab](media/screens/today.png) |
+| **Check-in:** tap where it hurts and the day's plan adapts | **Today:** your plan, on-demand workouts and every snack's status |
+| ![Exercise library](media/screens/library.png) | |
+| **Library:** 55 moves with the muscles they work, cues and safety notes | |
+
 ## Features
 
 - **Your schedule:** pick the days, then either a repeating reminder (every 30 min to 3 h between a start and end time) or a list of exact times. A restart never repeats a reminder you've already had.
