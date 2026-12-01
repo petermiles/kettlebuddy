@@ -12,7 +12,7 @@ Every hour on weekdays (9 to 5 by default) it opens a short "exercise snack" in 
 - **Teaching:** each of the 55 moves has a 3D mannequin animation you can rotate and slow down, a short real-person video, step-by-step cues, common mistakes, safety notes and a muscle map. About half also have start and end photos.
 - **Morning check-in:** tap where it hurts on a front/back body map. The day's plan adapts: lighter weights, swapped moves, or mobility only.
 - **Progression:** a phased beginner program (fundamentals first, swings from week 3). "Too easy" adds reps, and at the top of the rep range the weight goes up one step.
-- **Adjustable kettlebell support:** built around the Yes4All 7.8-40 lb adjustable bell. Every snack shows which plates to keep on for the weight it asks for. Edit `Sources/KettlebellCoach/Model/Kettlebell.swift` for another bell.
+- **Your kettlebells:** in Plan & settings, pick the Yes4All 7.8-40 lb adjustable bell (every snack shows which plates to keep on) or tap the separate bells you own, in lb or kg (every snack tells you which bell to grab, and progression steps up to your next heavier one). A new install opens there first.
 - **Dashboard:** today's plan, streaks and charts, history of every session, settings (hours, days, voice, which moves to include), the exercise library and on-demand workouts.
 
 ## Download
