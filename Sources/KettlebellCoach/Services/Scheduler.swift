@@ -1,8 +1,10 @@
 import Foundation
 import Observation
 
-/// Decides when the full-screen snack prompt appears: once per hourly slot on weekdays from 9 to 5,
-/// held while the mic or camera is in use and shown 2 minutes after the call ends.
+/// Decides when a snack reminder goes out, following your schedule (repeating or exact times) and reminder
+/// style (notification, then window; notification only; or window). Reminders wait while the mic or camera is in
+/// use and go out 2 minutes after the call ends. Each reminder goes out once: what happened to it is saved, so
+/// restarting the app never repeats it.
 @Observable
 final class Scheduler {
     static let snoozeMinutes = 15
@@ -10,17 +12,19 @@ final class Scheduler {
     static let afterCallDelay: TimeInterval = 120
 
     let store: Store
-    /// Called on the main thread when a snack should take over the screen.
-    var present: ((Slot) -> Void)?
-    /// Slot index on screen right now, so it isn't marked missed when the hour rolls over mid-snack.
+    /// Called on the main thread when a snack window should open. The flag is true when you asked for it (menu,
+    /// dashboard, a click on the notification) and false for a reminder, which shouldn't take focus.
+    var present: ((Slot, Bool) -> Void)?
+    /// Called when a new reminder replaces a snack that's still minimized.
+    var closeMinimized: (() -> Void)?
+    /// Slot index on screen right now (or minimized), so it isn't marked missed while it's open.
     var presentedSlot: Int?
     var overlayVisible: Bool { presentedSlot != nil }
 
     private(set) var waitingForCall = false
-    /// The open snack or check-in is minimized (it comes back on its own, or from the menu).
+    /// The open snack or check-in is minimized in the Dock.
     var minimized = false
     private var lastInCall: Date?
-    private var snoozes: [String: (count: Int, until: Date)] = [:]
     private var timer: Timer?
 
     init(store: Store) {
@@ -28,43 +32,75 @@ final class Scheduler {
     }
 
     func start() {
+        Notifier.shared.onStart = { [weak self] index in self?.startFromNotification(index) }
+        Notifier.shared.onSnooze = { [weak self] index in self?.snoozeFromNotification(index) }
+        Notifier.shared.setUp()
         timer = Timer.scheduledTimer(withTimeInterval: 15, repeats: true) { [weak self] _ in self?.tick() }
         tick()
     }
 
-    private func key(_ slot: Slot, _ date: Date) -> String { "\(Store.dayKey(date))#\(slot.index)" }
+    private func key(_ index: Int, _ date: Date) -> String { "\(Store.dayKey(date))#\(index)" }
+
+    private static func minuteOfDay(_ date: Date) -> Int {
+        let c = Calendar.current.dateComponents([.hour, .minute], from: date)
+        return (c.hour ?? 0) * 60 + (c.minute ?? 0)
+    }
 
     func snoozesLeft(_ slot: Slot, now: Date = Date()) -> Int {
-        Self.maxSnoozes - (snoozes[key(slot, now)]?.count ?? 0)
+        Self.maxSnoozes - (store.reminders[key(slot.index, now)]?.snoozes ?? 0)
     }
 
+    /// Remind again in `snoozeMinutes`, as a fresh reminder.
     func snooze(_ slot: Slot, now: Date = Date()) {
-        let k = key(slot, now)
-        let count = (snoozes[k]?.count ?? 0) + 1
-        snoozes[k] = (count, now.addingTimeInterval(TimeInterval(Self.snoozeMinutes * 60)))
+        Notifier.shared.clear(slot.index, day: Store.dayKey(now))
+        store.updateReminder(key(slot.index, now)) {
+            $0.snoozes += 1
+            $0.snoozedUntil = now.addingTimeInterval(TimeInterval(Self.snoozeMinutes * 60))
+            $0.promptedAt = nil
+            $0.windowOpened = false
+        }
     }
 
-    /// The slot due now: this hour's slot, if it isn't logged yet.
+    /// The slot due now: the one whose time has come and whose window hasn't passed, if it isn't logged yet.
     func dueSlot(now: Date = Date()) -> Slot? {
-        let hour = Calendar.current.component(.hour, from: now)
-        guard let slot = store.slots(for: now).first(where: { $0.hour == hour }) else { return nil }
-        return store.record(day: Store.dayKey(now), slot: slot.index) == nil ? slot : nil
+        let m = Self.minuteOfDay(now), settings = Program.settings, day = Store.dayKey(now)
+        return store.slots(for: now).first {
+            $0.minute <= m && m < settings.windowEnd($0.index) && store.record(day: day, slot: $0.index) == nil
+        }
     }
 
     /// Next slot today that hasn't been done or skipped, starting with the one due now.
     func nextOpenSlot(now: Date = Date()) -> Slot? {
-        let hour = Calendar.current.component(.hour, from: now)
-        let day = Store.dayKey(now)
-        return store.slots(for: now).first { $0.hour >= hour && store.record(day: day, slot: $0.index) == nil }
+        let m = Self.minuteOfDay(now), settings = Program.settings, day = Store.dayKey(now)
+        return store.slots(for: now).first { m < settings.windowEnd($0.index) && store.record(day: day, slot: $0.index) == nil }
+    }
+
+    /// Notifications when they can be shown; otherwise every style falls back to opening the window.
+    private var style: ReminderStyle {
+        Notifier.shared.usable ? Program.settings.reminderStyle : .window
     }
 
     func tick(now: Date = Date()) {
         markMissed(now: now)
-        guard !overlayVisible, let slot = dueSlot(now: now) else {
+        Notifier.shared.refresh()
+        guard !Program.settings.isPaused(at: now), let slot = dueSlot(now: now) else {
             waitingForCall = false
             return
         }
-        if let s = snoozes[key(slot, now)], s.until > now { return }
+        if overlayVisible {
+            // The open snack keeps the floor, unless it's minimized and a newer reminder is due.
+            guard minimized, presentedSlot != slot.index else { return }
+            closeMinimized?()
+        }
+        let k = key(slot.index, now)
+        let state = store.reminders[k] ?? ReminderState()
+        if let until = state.snoozedUntil, until > now { return }
+        let style = style
+        if let prompted = state.promptedAt {
+            // Already reminded. Only "notification, then window" has a second step: the window after the grace time.
+            let grace = TimeInterval(Program.settings.graceMinutes * 60)
+            guard style == .notifyThenWindow, !state.windowOpened, now >= prompted.addingTimeInterval(grace) else { return }
+        }
 
         if CallDetector.inCall() {
             lastInCall = now
@@ -73,34 +109,74 @@ final class Scheduler {
         }
         if let last = lastInCall, now.timeIntervalSince(last) < Self.afterCallDelay { return }
         waitingForCall = false
-        show(slot)
+
+        let day = Store.dayKey(now)
+        if style == .window || state.promptedAt != nil {
+            Notifier.shared.clear(slot.index, day: day)
+            store.updateReminder(k) { $0.promptedAt = $0.promptedAt ?? now; $0.windowOpened = true }
+            show(slot, byYou: false)
+        } else {
+            store.updateReminder(k) { $0.promptedAt = now }
+            Notifier.shared.notify(slot, day: day)
+        }
     }
 
     /// Opens a snack right away from the menu: the one due now, or the next one today.
     func startNow(now: Date = Date()) {
         guard !overlayVisible, let slot = nextOpenSlot(now: now) else { return }
-        show(slot)
+        open(slot, now: now)
     }
 
-    /// Opens a specific snack from the dashboard.
+    /// Opens a specific snack from the dashboard (or a workout started by hand, index -1).
     func start(_ slot: Slot) {
         guard !overlayVisible else { return }
-        show(slot)
+        open(slot, now: Date())
     }
 
     func dismissed() {
         presentedSlot = nil
     }
 
-    private func show(_ slot: Slot) {
-        presentedSlot = slot.index
-        present?(slot)
+    private func startFromNotification(_ index: Int, now: Date = Date()) {
+        guard let slot = store.slots(for: now).first(where: { $0.index == index }),
+              store.record(day: Store.dayKey(now), slot: index) == nil else { return }
+        if overlayVisible {
+            guard minimized, presentedSlot != index else { return }
+            closeMinimized?()
+        }
+        open(slot, now: now)
     }
 
+    private func snoozeFromNotification(_ index: Int, now: Date = Date()) {
+        guard let slot = store.slots(for: now).first(where: { $0.index == index }) else { return }
+        if snoozesLeft(slot, now: now) > 0 { snooze(slot, now: now) } else { startFromNotification(index, now: now) }
+    }
+
+    private func open(_ slot: Slot, now: Date) {
+        if slot.index >= 0 {
+            Notifier.shared.clear(slot.index, day: Store.dayKey(now))
+            store.updateReminder(key(slot.index, now)) { $0.promptedAt = $0.promptedAt ?? now; $0.windowOpened = true }
+        }
+        show(slot, byYou: true)
+    }
+
+    private func show(_ slot: Slot, byYou: Bool) {
+        presentedSlot = slot.index
+        present?(slot, byYou)
+    }
+
+    /// A slot whose window has passed without being done or skipped is missed, or skipped when reminders were paused.
     private func markMissed(now: Date) {
-        let hour = Calendar.current.component(.hour, from: now)
-        for slot in store.slots(for: now) where slot.hour < hour && slot.index != presentedSlot {
-            store.log(.missed, slot: slot, on: now)
+        let m = Self.minuteOfDay(now), settings = Program.settings, day = Store.dayKey(now)
+        let paused = settings.isPaused(at: now)
+        for slot in store.slots(for: now)
+        where settings.windowEnd(slot.index) <= m && slot.index != presentedSlot && store.record(day: day, slot: slot.index) == nil {
+            Notifier.shared.clear(slot.index, day: day)
+            if paused {
+                store.log(.skipped, slot: slot, on: now, reason: "Reminders paused")
+            } else {
+                store.log(.missed, slot: slot, on: now)
+            }
         }
     }
 }

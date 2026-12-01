@@ -478,14 +478,46 @@ private struct SettingsTab: View {
                     .foregroundStyle(.secondary)
             }
 
+            Section("Reminders") {
+                Picker("When a snack is due", selection: binding(\.reminderStyle)) {
+                    ForEach(ReminderStyle.allCases, id: \.self) { Text($0.label).tag($0) }
+                }
+                .pickerStyle(.radioGroup)
+                if s.reminderStyle == .notifyThenWindow {
+                    Stepper("Open the snack window after \(s.graceMinutes) min if you don't respond",
+                            value: binding(\.graceMinutes), in: 1...30)
+                }
+                if s.reminderStyle != .window && !Notifier.shared.usable {
+                    Text("Notifications are off for Kettlebell Buddy, so snacks open their window instead. Turn them on in System Settings › Notifications.")
+                        .foregroundStyle(.orange)
+                }
+                PauseControls(store: store)
+            }
+
             Section("Schedule") {
-                Picker("First snack", selection: binding(\.startHour)) {
-                    ForEach(5..<20) { Text(Settings.hourText($0)).tag($0) }
+                Picker("Reminders", selection: binding(\.scheduleMode)) {
+                    ForEach(ScheduleMode.allCases, id: \.self) { Text($0.label).tag($0) }
                 }
-                Picker("Day ends", selection: binding(\.endHour)) {
-                    ForEach((s.startHour + 1)...22, id: \.self) { Text(Settings.hourText($0)).tag($0) }
+                .pickerStyle(.segmented)
+                .frame(width: 280)
+                if s.scheduleMode == .repeating {
+                    Picker("Every", selection: binding(\.intervalMinutes)) {
+                        ForEach(Settings.intervals, id: \.self) { Text(Self.duration($0)).tag($0) }
+                    }
+                    Picker("From", selection: binding(\.startMinute)) {
+                        ForEach(Array(stride(from: 5 * 60, to: 23 * 60, by: 30)), id: \.self) { Text(Settings.timeText($0)).tag($0) }
+                    }
+                    Picker("Until", selection: binding(\.endMinute)) {
+                        ForEach(Array(stride(from: s.startMinute + 30, through: 24 * 60 - 30, by: 30)), id: \.self) { Text(Settings.timeText($0)).tag($0) }
+                    }
+                } else {
+                    ExactTimesEditor(store: store)
                 }
-                Text("\(s.slotsPerDay) snacks a day, one every hour.").foregroundStyle(.secondary)
+                Text(s.slotsPerDay == 0
+                     ? "No reminders: add a time."
+                     : "\(s.slotsPerDay) snack\(s.slotsPerDay == 1 ? "" : "s") a day: \(s.slotTimes.map(Settings.timeText).joined(separator: ", ")).")
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
                 HStack {
                     Text("Training days")
                     Spacer()
@@ -566,5 +598,12 @@ private struct SettingsTab: View {
 
     private func binding<T>(_ key: WritableKeyPath<Settings, T>) -> Binding<T> {
         Binding(get: { store.settings[keyPath: key] }, set: { v in store.updateSettings { $0[keyPath: key] = v } })
+    }
+
+    /// "45 min", "1 h", "1.5 h".
+    static func duration(_ minutes: Int) -> String {
+        guard minutes >= 60 else { return "\(minutes) min" }
+        let h = Double(minutes) / 60
+        return h == h.rounded() ? "\(Int(h)) h" : String(format: "%.1f h", h)
     }
 }

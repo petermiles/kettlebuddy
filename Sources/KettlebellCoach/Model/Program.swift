@@ -47,13 +47,17 @@ struct Snack: Identifiable {
 
 struct Slot: Identifiable {
     let index: Int
-    let hour: Int
+    /// Reminder time, in minutes after midnight.
+    let minute: Int
     let snack: Snack
     var id: Int { index }
 
-    var timeText: String {
-        let h = hour > 12 ? hour - 12 : hour
-        return "\(h):00 \(hour < 12 ? "AM" : "PM")"
+    var timeText: String { Settings.timeText(minute) }
+
+    /// A snack started by hand right now (a workout, a redo), outside the schedule.
+    static func now(_ snack: Snack, date: Date = Date()) -> Slot {
+        let c = Calendar.current.dateComponents([.hour, .minute], from: date)
+        return Slot(index: -1, minute: (c.hour ?? 0) * 60 + (c.minute ?? 0), snack: snack)
     }
 }
 
@@ -105,7 +109,8 @@ enum Program {
         removeExcluded(&snacks)
         if swingsUnlocked { capSwings(&snacks, cap: swingCap(week: week)) }
 
-        return DayPlan(slots: snacks.enumerated().map { i, s in Slot(index: i, hour: settings.startHour + i, snack: s) }, notes: notes)
+        let times = settings.slotTimes
+        return DayPlan(slots: snacks.enumerated().map { i, s in Slot(index: i, minute: times[i], snack: s) }, notes: notes)
     }
 
     /// Moves the app may use this week: unlocked by week and not switched off.

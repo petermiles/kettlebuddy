@@ -49,7 +49,7 @@ struct MenuView: View {
 
             if scheduler.minimized {
                 HStack {
-                    Label("Snack minimized. It comes back in \(Int(OverlayController.returnAfter / 60)) min.", systemImage: "arrow.down.right.and.arrow.up.left")
+                    Label("Snack minimized in the Dock.", systemImage: "arrow.down.right.and.arrow.up.left")
                         .foregroundStyle(.orange)
                     Spacer()
                     Button("Bring it back") { restore() }
@@ -104,6 +104,7 @@ struct MenuView: View {
             }
             HStack {
                 Button("Open dashboard") { openDashboard() }
+                PauseControls(store: store)
                 Spacer()
                 Button("Quit") { NSApp.terminate(nil) }
             }
@@ -116,7 +117,7 @@ struct MenuView: View {
     private func nextSnack(_ slot: Slot?, now: Date) -> some View {
         let cal = Calendar.current
         let minutesNow = cal.component(.hour, from: now) * 60 + cal.component(.minute, from: now)
-        let wait = slot.map { $0.hour * 60 - minutesNow } ?? 0
+        let wait = slot.map { $0.minute - minutesNow } ?? 0
         return VStack(alignment: .leading, spacing: 2) {
             if let slot {
                 Text(wait <= 0 ? "Due now: \(slot.snack.title)" : "Next: \(slot.snack.title) at \(slot.timeText)")

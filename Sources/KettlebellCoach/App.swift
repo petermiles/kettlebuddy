@@ -49,8 +49,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         // The SwiftUI App lifecycle builds its own main menu while it finishes launching, which can replace the one
         // set above. Setting it again on the next run-loop turn makes sure ours is the one that stays.
         DispatchQueue.main.async { [weak self] in self?.installMainMenu() }
-        scheduler.present = { [weak self] slot in self?.present(slot) }
+        scheduler.present = { [weak self] slot, byYou in self?.present(slot, activate: byYou) }
         overlay.onMinimizedChange = { [weak self] minimized in self?.scheduler.minimized = minimized }
+        scheduler.closeMinimized = { [weak self] in self?.closeOpenOverlay() }
         if CommandLine.arguments.contains("--menu") {
             // Debug: the menu bar popover's content in a plain window.
             let w = NSWindow(contentRect: NSRect(x: 80, y: 80, width: 400, height: 600), styleMask: [.titled], backing: .buffered, defer: false)
@@ -84,7 +85,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
                     snacks[0].items = [Program.mobility(exercise, perSide: exercise.perSide)]
                 }
                 let notes = Tailor.apply(&snacks, checkIn: checkIn, history: store.checkIns, yesterday: [], seed: 0)
-                let slot = Slot(index: 99, hour: Calendar.current.component(.hour, from: Date()), snack: snacks[0])
+                let slot = Slot(index: 99, minute: Slot.now(snacks[0]).minute, snack: snacks[0])
                 overlay.show(slot: slot, notes: notes, snoozesLeft: Scheduler.maxSnoozes) { [weak self] _ in self?.overlay.close() }
             }
             // --pain lowerBack=2,thighs=3 [--energy low] [--nerve]: a scripted check-in.
@@ -112,10 +113,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
     }
 
     /// The first snack of a training day starts with the check-in, then shows the snack re-planned from it.
-    private func present(_ slot: Slot) {
+    private func present(_ slot: Slot, activate: Bool) {
         let now = Date()
-        guard store.checkIn(for: now) == nil else { return showSnack(slot) }
-        overlay.showCheckIn(day: Store.dayKey(now), existing: nil, recent: store.checkIns) { [weak self] checkIn in
+        guard store.checkIn(for: now) == nil else { return showSnack(slot, activate: activate) }
+        overlay.showCheckIn(day: Store.dayKey(now), existing: nil, recent: store.checkIns, activate: activate) { [weak self] checkIn in
             guard let self else { return }
             store.saveCheckIn(checkIn)
             let tailored = store.slots(for: now).first { $0.index == slot.index } ?? slot
@@ -123,10 +124,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         }
     }
 
-    private func showSnack(_ slot: Slot) {
+    private func showSnack(_ slot: Slot, activate: Bool = true) {
         let now = Date()
-        overlay.show(slot: slot, notes: store.plan(for: now).notes, snoozesLeft: scheduler.snoozesLeft(slot)) { [weak self] outcome in
+        overlay.show(slot: slot, notes: store.plan(for: now).notes, snoozesLeft: scheduler.snoozesLeft(slot), activate: activate) { [weak self] outcome in
             guard let self else { return }
+            if slot.index >= 0 { Notifier.shared.clear(slot.index, day: Store.dayKey(now)) }
             switch outcome {
             case .done(let rating, let weights): store.log(.done, slot: slot, on: Date(), rating: rating, usedWeights: weights)
             case .skipped(let reason): store.log(.skipped, slot: slot, on: Date(), reason: reason)
@@ -264,7 +266,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         let now = Date()
         var snacks = [Program.snack(for: workout, start: store.startDate, progress: store.progress, date: now)]
         _ = Tailor.apply(&snacks, checkIn: store.checkIn(for: now), history: store.checkIns, yesterday: [], seed: 0)
-        scheduler.start(Slot(index: -1, hour: Calendar.current.component(.hour, from: now), snack: snacks[0]))
+        scheduler.start(.now(snacks[0], date: now))
     }
 
     /// Starts a workout you built, tailored to today's check-in. Logged as an extra session.
@@ -274,7 +276,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         closeOpenOverlay()
         let now = Date()
         _ = Tailor.apply(&snacks, checkIn: store.checkIn(for: now), history: store.checkIns, yesterday: [], seed: 0)
-        scheduler.start(Slot(index: -1, hour: Calendar.current.component(.hour, from: now), snack: snacks[0]))
+        scheduler.start(.now(snacks[0], date: now))
     }
 
     private func closeOpenOverlay() {

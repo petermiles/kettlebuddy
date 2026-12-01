@@ -29,6 +29,17 @@ private struct StoreFile: Codable {
     var settings: Settings?
     var progressHistory: [ProgressEntry]?
     var customWorkouts: [CustomWorkout]?
+    var reminders: [String: ReminderState]?
+}
+
+/// What has happened with one scheduled reminder today, so a restart never repeats it.
+struct ReminderState: Codable {
+    /// When the reminder first went out (notification or window).
+    var promptedAt: Date?
+    /// The snack window has been opened for it.
+    var windowOpened = false
+    var snoozes = 0
+    var snoozedUntil: Date?
 }
 
 /// Everything the app remembers, in ~/Library/Application Support/KettlebellCoach/log.json.
@@ -48,6 +59,8 @@ final class Store {
     private(set) var settings: Settings
     private(set) var progressHistory: [ProgressEntry]
     private(set) var customWorkouts: [CustomWorkout]
+    /// Today's reminders, keyed "yyyy-MM-dd#slot".
+    private(set) var reminders: [String: ReminderState]
     /// No log existed when the app started (a new install): the dashboard opens on settings to pick your bells.
     private(set) var isFirstRun = false
 
@@ -61,6 +74,7 @@ final class Store {
             settings = saved.settings ?? Settings()
             progressHistory = saved.progressHistory ?? []
             customWorkouts = saved.customWorkouts ?? []
+            reminders = saved.reminders ?? [:]
         } else {
             // A log that exists but can't be read is kept aside rather than overwritten.
             if data != nil {
@@ -75,6 +89,7 @@ final class Store {
             settings = Settings()
             progressHistory = []
             customWorkouts = []
+            reminders = [:]
             save()
         }
         Program.settings = settings
@@ -84,9 +99,18 @@ final class Store {
     func updateSettings(_ change: (inout Settings) -> Void) {
         let oldEquipment = settings.equipment
         change(&settings)
-        settings.endHour = max(settings.endHour, settings.startHour + 1)
+        settings.endMinute = max(settings.endMinute, settings.startMinute + 30)
         Program.settings = settings
         if settings.equipment != oldEquipment { remapWeights(from: oldEquipment) }
+        save()
+    }
+
+    func updateReminder(_ key: String, _ change: (inout ReminderState) -> Void) {
+        var r = reminders[key] ?? ReminderState()
+        change(&r)
+        let today = Self.dayKey(Date())
+        reminders = reminders.filter { $0.key.hasPrefix(today) }
+        reminders[key] = r
         save()
     }
 
@@ -281,7 +305,7 @@ final class Store {
             try FileManager.default.createDirectory(at: Self.directory, withIntermediateDirectories: true)
             let data = try Self.encoder.encode(StoreFile(
                 startDate: startDate, records: records, progress: progress, checkIns: checkIns,
-                settings: settings, progressHistory: progressHistory, customWorkouts: customWorkouts
+                settings: settings, progressHistory: progressHistory, customWorkouts: customWorkouts, reminders: reminders
             ))
             try data.write(to: Self.file, options: .atomic)
         } catch {

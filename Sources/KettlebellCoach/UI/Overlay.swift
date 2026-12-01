@@ -1,32 +1,30 @@
 import AppKit
 import SwiftUI
 
-/// The snack and check-in window: an ordinary titled window (move, resize, full screen, ⌘M, ⌘W, ⌘Q all work)
-/// that floats above other apps' windows until the snack is resolved. Minimizing or closing it is a short
-/// "give me a moment": the snack keeps its place and comes back after `returnAfter` (or from the menu bar).
-/// Pushing a snack later is Snooze's job, which is limited.
+/// The snack and check-in window: an ordinary Mac window (move, resize, full screen, ⌘M, ⌘W, ⌘Q all work).
+/// Minimizing or closing it puts it in the Dock, where it waits until you bring it back (Dock or menu bar) or the
+/// next reminder replaces it. Pushing a snack later is Snooze's job, which is limited.
 final class OverlayController: NSObject, NSWindowDelegate {
-    static let returnAfter: TimeInterval = 2 * 60
-
     private var window: NSWindow?
-    private var returnTimer: Timer?
     private(set) var minimized = false
     /// Called when the window is minimized (true) or brought back (false).
     var onMinimizedChange: ((Bool) -> Void)?
 
-    func show(slot: Slot, notes: [String], snoozesLeft: Int, finish: @escaping (SnackOutcome) -> Void) {
+    /// `activate`: bring the app to the front (you asked for the snack). Otherwise (a reminder) the window opens
+    /// without taking focus from what you're doing, and the Dock icon bounces once.
+    func show(slot: Slot, notes: [String], snoozesLeft: Int, activate: Bool = true, finish: @escaping (SnackOutcome) -> Void) {
         present(AnyView(SnackFlowView(slot: slot, notes: notes, snoozesLeft: snoozesLeft, minimize: { [weak self] in self?.minimize() }) { [weak self] outcome in
             Speech.shared.stop()
             self?.close()
             finish(outcome)
-        }))
+        }), activate: activate)
     }
 
-    func showCheckIn(day: String, existing: CheckIn?, recent: [CheckIn], finish: @escaping (CheckIn) -> Void) {
+    func showCheckIn(day: String, existing: CheckIn?, recent: [CheckIn], activate: Bool = true, finish: @escaping (CheckIn) -> Void) {
         present(AnyView(CheckInView(day: day, existing: existing, recent: recent, minimize: { [weak self] in self?.minimize() }) { [weak self] checkIn in
             self?.close()
             finish(checkIn)
-        }))
+        }), activate: activate)
     }
 
     func minimize() {
@@ -35,14 +33,13 @@ final class OverlayController: NSObject, NSWindowDelegate {
     }
 
     func restore() {
-        returnTimer?.invalidate()
         guard let window else { return }
         if window.isMiniaturized { window.deminiaturize(nil) }
         window.makeKeyAndOrderFront(nil)
         NSApp.activate(ignoringOtherApps: true)
     }
 
-    private func present(_ content: AnyView) {
+    private func present(_ content: AnyView, activate: Bool) {
         close()
         let screen = (NSScreen.main ?? NSScreen.screens[0]).visibleFrame
         let size = Self.debugSize ?? NSSize(width: max(960, screen.width * 0.86), height: max(660, screen.height * 0.88))
@@ -52,20 +49,22 @@ final class OverlayController: NSObject, NSWindowDelegate {
                               backing: .buffered, defer: false)
         window.title = "Kettlebell snack"
         window.minSize = NSSize(width: 760, height: 520)
-        window.level = .floating
-        window.collectionBehavior = [.moveToActiveSpace, .fullScreenPrimary]
         window.isReleasedWhenClosed = false
         window.backgroundColor = NSColor(white: 0.08, alpha: 1)
         window.delegate = self
         window.contentView = NSHostingView(rootView: FitToWindow { content })
         window.setFrame(frame, display: true)
         self.window = window
-        window.makeKeyAndOrderFront(nil)
-        NSApp.activate(ignoringOtherApps: true)
+        if activate {
+            window.makeKeyAndOrderFront(nil)
+            NSApp.activate(ignoringOtherApps: true)
+        } else {
+            window.orderFront(nil)
+            NSApp.requestUserAttention(.informationalRequest)
+        }
     }
 
     func close() {
-        returnTimer?.invalidate()
         if minimized { minimized = false; onMinimizedChange?(false) }
         window?.delegate = nil
         window?.orderOut(nil)
@@ -82,12 +81,9 @@ final class OverlayController: NSObject, NSWindowDelegate {
         Speech.shared.stop()
         minimized = true
         onMinimizedChange?(true)
-        returnTimer?.invalidate()
-        returnTimer = Timer.scheduledTimer(withTimeInterval: Self.returnAfter, repeats: false) { [weak self] _ in self?.restore() }
     }
 
     func windowDidDeminiaturize(_ notification: Notification) {
-        returnTimer?.invalidate()
         minimized = false
         onMinimizedChange?(false)
     }
@@ -131,7 +127,7 @@ struct MinimizeButton: View {
                     .background(.white.opacity(0.12), in: Capsule())
             }
             .buttonStyle(.plain)
-            .help("Hide this for \(Int(OverlayController.returnAfter / 60)) minutes. Bring it back any time from the menu bar.")
+            .help("Put it in the Dock. Bring it back from the Dock or the menu bar when you're ready.")
         }
         .foregroundStyle(.white)
         .padding(20)

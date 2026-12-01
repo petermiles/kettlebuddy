@@ -2,12 +2,13 @@
 
 A macOS menu bar app that gets you off your chair and swinging a kettlebell during the workday, and teaches you how to do it if you've never touched one.
 
-Every hour on weekdays (9 to 5 by default) it opens a short "exercise snack" in a window that stays in front of your other apps: 2 to 5 minutes of kettlebell strength work, upper-back and neck mobility, leg mobility, or technique practice. It's an ordinary Mac window (move it, resize it, go full screen, ⌘M), and its screens scale to fit any display. You can start it, snooze it, minimize it for a couple of minutes or skip it with a reason, but you can't ignore it: closing or minimizing it brings it back after two minutes. It waits while your microphone or camera is in use and shows up after the call.
+On the schedule you set (every hour from 9 to 5 on weekdays by default, or any interval or exact times you like), it reminds you to do a short "exercise snack": 2 to 5 minutes of kettlebell strength work, upper-back and neck mobility, leg mobility, or technique practice. By default a notification comes first and the snack window opens if you don't respond within a few minutes; you can choose notification only, or the window right away. The snack window is an ordinary Mac window that never steals focus on its own, and its screens scale to fit any display. You can start a snack, snooze it, minimize it to the Dock or skip it with a reason, and pause reminders for an hour, the rest of the day or until you turn them back on. Reminders wait while your microphone or camera is in use and go out after the call.
 
 **Watch the 53-second tour:** [media/kettlebell-buddy.mp4](media/kettlebell-buddy.mp4)
 
 ## Features
 
+- **Your schedule:** pick the days, then either a repeating reminder (every 30 min to 3 h between a start and end time) or a list of exact times. A restart never repeats a reminder you've already had.
 - **Guided snacks:** set and rep counts readable from across the room, spoken cues, automatic countdowns, rest timers and a "how did that feel" rating at the end.
 - **Teaching:** each of the 55 moves has a 3D mannequin animation you can rotate and slow down, a short real-person video, step-by-step cues, common mistakes, safety notes and a muscle map. About half also have start and end photos.
 - **Morning check-in:** tap where it hurts on a front/back body map. The day's plan adapts: lighter weights, swapped moves, or mobility only.

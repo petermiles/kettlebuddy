@@ -197,7 +197,7 @@ struct SnackFlowView: View {
             }
             .controlSize(.large)
 
-            Text("Minimize = back in \(Int(OverlayController.returnAfter / 60)) min · Snooze = later")
+            Text("Minimize = keep it in the Dock · Snooze = remind me in \(Scheduler.snoozeMinutes) min")
                 .font(.system(size: 17))
                 .foregroundStyle(softText)
         }

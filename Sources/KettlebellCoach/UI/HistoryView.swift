@@ -63,7 +63,7 @@ struct HistoryTab: View {
         if day == Store.dayKey(Date()) {
             startSlot(slot)
         } else {
-            startSlot(Slot(index: -1, hour: Calendar.current.component(.hour, from: Date()), snack: slot.snack))
+            startSlot(.now(slot.snack))
         }
     }
 
@@ -95,7 +95,7 @@ struct HistoryRow: View {
                 HStack(spacing: 12) {
                     // Scheduled snacks show their slot time; extras show when they were done.
                     Text(record.slot < Store.extraSlotBase
-                         ? Settings.hourText(Program.settings.startHour + record.slot).replacingOccurrences(of: " ", with: ":00 ")
+                         ? (planned?.timeText ?? "")
                          : record.at.formatted(date: .omitted, time: .shortened)).monospacedDigit()
                         .frame(width: 80, alignment: .leading).foregroundStyle(.secondary)
                     Text(record.title).font(.headline)
