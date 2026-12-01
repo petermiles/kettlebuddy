@@ -15,12 +15,22 @@ Every hour on weekdays (9 to 5 by default) it opens a short "exercise snack" in 
 - **Adjustable kettlebell support:** built around the Yes4All 7.8-40 lb adjustable bell. Every snack shows which plates to keep on for the weight it asks for. Edit `Sources/KettlebellCoach/Model/Kettlebell.swift` for another bell.
 - **Dashboard:** today's plan, streaks and charts, history of every session, settings (hours, days, voice, which moves to include), the exercise library and on-demand workouts.
 
-## Requirements
+## Download
 
-- macOS 14 or later
-- Swift 6 toolchain (Xcode or just the Command Line Tools: `xcode-select --install`)
+Get `KettlebellBuddy-<version>.dmg` from the [latest release](https://github.com/petermiles/kettlebuddy/releases/latest) (macOS 14 or later, Apple silicon and Intel), open it and drag **Kettlebell Buddy** to Applications.
 
-## Install
+The app isn't signed with an Apple Developer ID, so macOS blocks the first launch. To allow it:
+
+1. Open Kettlebell Buddy from Applications and dismiss the warning.
+2. In System Settings › Privacy & Security, scroll down and click **Open Anyway** next to Kettlebell Buddy, then confirm.
+
+Or in Terminal: `xattr -dr com.apple.quarantine "/Applications/Kettlebell Buddy.app"`.
+
+After the first launch it adds itself to your login items, so it starts whenever you log in.
+
+## Build from source
+
+Needs macOS 14 or later and a Swift 6 toolchain (Xcode or just the Command Line Tools: `xcode-select --install`).
 
 ```sh
 git clone https://github.com/petermiles/kettlebuddy.git
