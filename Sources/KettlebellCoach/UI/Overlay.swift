@@ -1,19 +1,19 @@
 import AppKit
 import SwiftUI
 
-/// The snack and check-in window: an ordinary Mac window (move, resize, full screen, ⌘M, ⌘W, ⌘Q all work).
+/// The session and check-in window: an ordinary Mac window (move, resize, full screen, ⌘M, ⌘W, ⌘Q all work).
 /// Minimizing or closing it puts it in the Dock, where it waits until you bring it back (Dock or menu bar) or the
-/// next reminder replaces it. Pushing a snack later is Snooze's job, which is limited.
+/// next reminder replaces it. Pushing a session later is Snooze's job, which is limited.
 final class OverlayController: NSObject, NSWindowDelegate {
     private var window: NSWindow?
     private(set) var minimized = false
     /// Called when the window is minimized (true) or brought back (false).
     var onMinimizedChange: ((Bool) -> Void)?
 
-    /// `activate`: bring the app to the front (you asked for the snack). Otherwise (a reminder) the window opens
+    /// `activate`: bring the app to the front (you asked for the session). Otherwise (a reminder) the window opens
     /// without taking focus from what you're doing, and the Dock icon bounces once.
-    func show(slot: Slot, notes: [String], snoozesLeft: Int, activate: Bool = true, finish: @escaping (SnackOutcome) -> Void) {
-        present(AnyView(SnackFlowView(slot: slot, notes: notes, snoozesLeft: snoozesLeft, minimize: { [weak self] in self?.minimize() }) { [weak self] outcome in
+    func show(slot: Slot, notes: [String], snoozesLeft: Int, activate: Bool = true, finish: @escaping (SessionOutcome) -> Void) {
+        present(AnyView(SessionFlowView(slot: slot, notes: notes, snoozesLeft: snoozesLeft, minimize: { [weak self] in self?.minimize() }) { [weak self] outcome in
             Speech.shared.stop()
             self?.close()
             finish(outcome)
@@ -47,7 +47,7 @@ final class OverlayController: NSObject, NSWindowDelegate {
                            width: min(size.width, screen.width), height: min(size.height, screen.height))
         let window = NSWindow(contentRect: frame, styleMask: [.titled, .closable, .miniaturizable, .resizable],
                               backing: .buffered, defer: false)
-        window.title = "Kettlebell snack"
+        window.title = "Kettlebell session"
         window.minSize = NSSize(width: 760, height: 520)
         window.isReleasedWhenClosed = false
         window.backgroundColor = NSColor(white: 0.08, alpha: 1)
@@ -71,7 +71,7 @@ final class OverlayController: NSObject, NSWindowDelegate {
         window = nil
     }
 
-    // Closing (⌘W, the red button) minimizes instead: the snack isn't resolved until you finish, snooze or skip it.
+    // Closing (⌘W, the red button) minimizes instead: the session isn't resolved until you finish, snooze or skip it.
     func windowShouldClose(_ sender: NSWindow) -> Bool {
         minimize()
         return false
@@ -114,7 +114,7 @@ struct FitToWindow<Content: View>: View {
     }
 }
 
-/// Top-right button on every snack screen. ⌘M (Window › Minimize) does the same.
+/// Top-right button on every session screen. ⌘M (Window › Minimize) does the same.
 struct MinimizeButton: View {
     let minimize: () -> Void
 

@@ -1,14 +1,14 @@
 import Combine
 import SwiftUI
 
-/// One set (or one side of a set) in the guided snack.
-struct SnackStep {
+/// One set (or one side of a set) in the guided session.
+struct SessionStep {
     let itemIndex: Int
     let set: Int
     let side: String?
 }
 
-enum SnackOutcome {
+enum SessionOutcome {
     /// Finished. `weights` holds the dial setting actually used where it differs from the plan (exercise id → dial index).
     case done(ExerciseProgress.Rating?, weights: [String: Int])
     case skipped(String)
@@ -19,13 +19,13 @@ enum SnackOutcome {
 private let softText = Color.white.opacity(0.75)
 
 /// The full-screen flow: prompt → guided sets with rest timers → summary and effort rating.
-struct SnackFlowView: View {
+struct SessionFlowView: View {
     let slot: Slot
     /// Why today's plan was adjusted (check-in, recent days).
     var notes: [String] = []
     let snoozesLeft: Int
     let minimize: () -> Void
-    let finish: (SnackOutcome) -> Void
+    let finish: (SessionOutcome) -> Void
 
     @State private var stage = Stage.prompt
     /// Where "Back" returns to from the skip screen.
@@ -59,23 +59,23 @@ struct SnackFlowView: View {
     private static let getReadySeconds = 3.0
     private static let cueSeconds = 6.0
 
-    private var snack: Snack { slot.snack }
+    private var session: Session { slot.session }
 
-    private var steps: [SnackStep] {
-        snack.items.enumerated().flatMap { i, item in
+    private var steps: [SessionStep] {
+        session.items.enumerated().flatMap { i, item in
             (1...item.sets).flatMap { set in
-                (item.perSide ? ["Right side", "Left side"] : [nil]).map { SnackStep(itemIndex: i, set: set, side: $0) }
+                (item.perSide ? ["Right side", "Left side"] : [nil]).map { SessionStep(itemIndex: i, set: set, side: $0) }
             }
         }
     }
 
-    private var firstWeight: Int? { snack.items.compactMap(\.weightIndex).first }
+    private var firstWeight: Int? { session.items.compactMap(\.weightIndex).first }
 
-    private var hasBellItems: Bool { snack.items.contains { $0.weightIndex != nil } }
+    private var hasBellItems: Bool { session.items.contains { $0.weightIndex != nil } }
 
     private var kindTitle: String {
-        switch snack.kind {
-        case .strength: "Kettlebell snack"
+        switch session.kind {
+        case .strength: "Kettlebell session"
         case .mobility: "Mobility break"
         case .skill: "Skill practice"
         }
@@ -123,10 +123,10 @@ struct SnackFlowView: View {
             Text("\(kindTitle) · \(slot.timeText)")
                 .font(.system(size: 24, weight: .semibold))
                 .foregroundStyle(softText)
-            Text(snack.title)
+            Text(session.title)
                 .font(.system(size: 72, weight: .bold))
                 .multilineTextAlignment(.center)
-            Text("About \(snack.minutes) min")
+            Text("About \(session.minutes) min")
                 .font(.system(size: 24))
                 .foregroundStyle(softText)
 
@@ -149,7 +149,7 @@ struct SnackFlowView: View {
                     }
 
                     VStack(alignment: .leading, spacing: 10) {
-                        ForEach(snack.items) { item in
+                        ForEach(session.items) { item in
                             HStack {
                                 Text(item.exercise.name).font(.system(size: 22, weight: .bold))
                                 Spacer(minLength: 24)
@@ -208,7 +208,7 @@ struct SnackFlowView: View {
 
     private var skipping: some View {
         VStack(spacing: 24) {
-            Text("Skip \(snack.title)?").font(.system(size: 48, weight: .bold)).multilineTextAlignment(.center)
+            Text("Skip \(session.title)?").font(.system(size: 48, weight: .bold)).multilineTextAlignment(.center)
             Text("Pick a reason. It goes in your log so you can spot patterns.")
                 .font(.system(size: 21))
                 .foregroundStyle(softText)
@@ -235,7 +235,7 @@ struct SnackFlowView: View {
                         .frame(width: 520)
                         .focused($reasonFocused)
                         .onAppear { reasonFocused = true }
-                    Button("Skip this snack") { finish(.skipped(trimmedReason)) }
+                    Button("Skip this session") { finish(.skipped(trimmedReason)) }
                         .buttonStyle(.borderedProminent)
                         .tint(.orange)
                         .font(.system(size: 19, weight: .semibold))
@@ -318,7 +318,7 @@ struct SnackFlowView: View {
 
     private var workScreen: some View {
         let step = steps[stepIndex]
-        let item = snack.items[step.itemIndex]
+        let item = session.items[step.itemIndex]
         let exercise = item.exercise
         return HStack(alignment: .top, spacing: 36) {
             ExerciseVisual(exercise: exercise)
@@ -374,7 +374,7 @@ struct SnackFlowView: View {
         }
     }
 
-    private func details(_ exercise: Exercise, step: SnackStep) -> some View {
+    private func details(_ exercise: Exercise, step: SessionStep) -> some View {
         VStack(alignment: .leading, spacing: 8) {
             Button { showDetails.toggle() } label: {
                 Label("Details", systemImage: showDetails ? "chevron.down" : "chevron.right")
@@ -436,7 +436,7 @@ struct SnackFlowView: View {
     /// The rest screen shows the upcoming move so the mannequin can teach it before the set starts.
     private var restScreen: some View {
         let next = steps[stepIndex + 1]
-        let nextItem = snack.items[next.itemIndex]
+        let nextItem = session.items[next.itemIndex]
         return HStack(alignment: .center, spacing: 40) {
             ExerciseVisual(exercise: nextItem.exercise)
                 .frame(minWidth: 640, maxWidth: .infinity, maxHeight: .infinity)
@@ -492,7 +492,7 @@ struct SnackFlowView: View {
         .overlay(RoundedRectangle(cornerRadius: 12).stroke(.orange, lineWidth: 2))
     }
 
-    private func amountText(_ item: SnackItem) -> String {
+    private func amountText(_ item: SessionItem) -> String {
         item.reps.map { "\($0) reps" } ?? "\(item.seconds ?? 0) s"
     }
 
@@ -526,7 +526,7 @@ struct SnackFlowView: View {
         }
     }
 
-    private func ringCaption(_ item: SnackItem) -> String {
+    private func ringCaption(_ item: SessionItem) -> String {
         if isPaused { return "Paused" }
         switch phase {
         case .getReady: return "Get ready"
@@ -560,7 +560,7 @@ struct SnackFlowView: View {
     }
 
     /// Tempo for rep sets: 3 s a rep, 2 s for the swing. A per-side set counts one side.
-    private func repSeconds(_ item: SnackItem) -> TimeInterval {
+    private func repSeconds(_ item: SessionItem) -> TimeInterval {
         TimeInterval(item.reps ?? 0) * (item.exerciseID == Library.swing.id ? 2 : 3)
     }
 
@@ -575,7 +575,7 @@ struct SnackFlowView: View {
 
     private var summary: Summary {
         var s = Summary()
-        for item in snack.items {
+        for item in session.items {
             let sides = item.perSide ? 2 : 1
             s.sets += item.sets
             if let reps = item.reps {
@@ -599,7 +599,7 @@ struct SnackFlowView: View {
         let s = summary
         return VStack(spacing: 30) {
             Text("Nice work.").font(.system(size: 72, weight: .bold))
-            Text("\(snack.title) is done.").font(.system(size: 24)).foregroundStyle(softText)
+            Text("\(session.title) is done.").font(.system(size: 24)).foregroundStyle(softText)
 
             HStack(spacing: 18) {
                 statCard("\(s.sets)", s.sets == 1 ? "set" : "sets")
@@ -643,14 +643,14 @@ struct SnackFlowView: View {
     }
 
     private var changedWeights: [String: Int] {
-        usedWeights.filter { id, w in snack.items.first { $0.exerciseID == id }?.weightIndex != w }
+        usedWeights.filter { id, w in session.items.first { $0.exerciseID == id }?.weightIndex != w }
     }
 
     /// One row per bell move: the weight it asked for, changeable to what you actually used.
     private var weightsUsed: some View {
         VStack(spacing: 10) {
             Text("Weight you used").font(.system(size: 22, weight: .semibold))
-            ForEach(snack.items.filter { $0.weightIndex != nil }) { item in
+            ForEach(session.items.filter { $0.weightIndex != nil }) { item in
                 let planned = item.weightIndex ?? 0
                 HStack(spacing: 16) {
                     Text(item.exercise.name).font(.system(size: 20))
@@ -699,21 +699,21 @@ struct SnackFlowView: View {
     }
 
     /// First set of an exercise (for a per-side one, its right side).
-    private func isIntro(_ step: SnackStep) -> Bool { step.set == 1 && step.side != "Left side" }
+    private func isIntro(_ step: SessionStep) -> Bool { step.set == 1 && step.side != "Left side" }
 
     /// The dial index to set before this step, when it is the first set of a bell item whose weight differs from the previous bell item's.
     private func dialChange(at index: Int) -> Int? {
         guard steps.indices.contains(index) else { return nil }
         let step = steps[index]
-        guard isIntro(step), let weight = snack.items[step.itemIndex].weightIndex else { return nil }
-        let previous = snack.items[..<step.itemIndex].last { $0.weightIndex != nil }?.weightIndex
+        guard isIntro(step), let weight = session.items[step.itemIndex].weightIndex else { return nil }
+        let previous = session.items[..<step.itemIndex].last { $0.weightIndex != nil }?.weightIndex
         return previous == weight ? nil : weight
     }
 
     /// Announces the step and starts its lead-in, or waits for the dial change first.
     private func enterStep() {
         let step = steps[stepIndex]
-        let item = snack.items[step.itemIndex]
+        let item = session.items[step.itemIndex]
         let exercise = item.exercise
         stepStart = Date()
         now = stepStart
@@ -752,7 +752,7 @@ struct SnackFlowView: View {
 
     private func startWork() {
         let step = steps[stepIndex]
-        let item = snack.items[step.itemIndex]
+        let item = session.items[step.itemIndex]
         phase = .work
         if let seconds = item.seconds {
             startCountdown(TimeInterval(seconds))
@@ -785,7 +785,7 @@ struct SnackFlowView: View {
         }
         let current = steps[stepIndex]
         let next = steps[stepIndex + 1]
-        let item = snack.items[current.itemIndex]
+        let item = session.items[current.itemIndex]
         let rest: Int
         if next.itemIndex == current.itemIndex && next.set == current.set {
             rest = 5 // switching sides
@@ -814,7 +814,7 @@ struct SnackFlowView: View {
         case .getReady:
             startWork()
         case .work:
-            if snack.items[steps[stepIndex].itemIndex].seconds != nil { Speech.shared.say("Time") }
+            if session.items[steps[stepIndex].itemIndex].seconds != nil { Speech.shared.say("Time") }
             completeStep()
         case .dial:
             break

@@ -28,7 +28,7 @@ struct CustomWorkout: Codable, Identifiable {
     var name: String
     var items: [CustomItem]
 
-    /// Items whose move still exists, first use of each move only (a snack shows each move once).
+    /// Items whose move still exists, first use of each move only (a session shows each move once).
     private var liveItems: [(item: CustomItem, exercise: Exercise)] {
         var seen = Set<String>()
         return items.compactMap { item in
@@ -37,15 +37,15 @@ struct CustomWorkout: Codable, Identifiable {
         }
     }
 
-    func snack() -> Snack {
+    func session() -> Session {
         let live = liveItems
         let hasBell = live.contains { $0.exercise.kind == .bell }
-        return Snack(
+        return Session(
             id: "C-\(id.uuidString)",
             title: name,
             kind: hasBell ? .strength : .mobility,
             items: live.map { item, e in
-                SnackItem(
+                SessionItem(
                     exerciseID: e.id,
                     sets: item.sets,
                     reps: e.timed ? nil : item.amount,

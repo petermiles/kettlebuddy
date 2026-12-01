@@ -1,19 +1,19 @@
 import Foundation
 
-/// How a due snack gets your attention.
+/// How a due session gets your attention.
 enum ReminderStyle: String, Codable, CaseIterable {
-    /// A notification first; the snack window opens when you click it, or by itself after `graceMinutes`.
+    /// A notification first; the session window opens when you click it, or by itself after `graceMinutes`.
     case notifyThenWindow
-    /// Only a notification; the snack window opens when you click it.
+    /// Only a notification; the session window opens when you click it.
     case notifyOnly
-    /// The snack window opens straight away.
+    /// The session window opens straight away.
     case window
 
     var label: String {
         switch self {
-        case .notifyThenWindow: "Notification, then the snack window"
+        case .notifyThenWindow: "Notification, then the session window"
         case .notifyOnly: "Notification only"
-        case .window: "Open the snack window right away"
+        case .window: "Open the session window right away"
         }
     }
 }
@@ -35,19 +35,19 @@ struct Settings: Codable, Equatable {
     var scheduleMode = ScheduleMode.repeating
     /// Exact-times schedule, in minutes after midnight.
     var exactTimes: [Int] = [9 * 60 + 30, 11 * 60, 14 * 60, 16 * 60]
-    /// Calendar weekdays with snacks (1 = Sunday … 7 = Saturday).
+    /// Calendar weekdays with sessions (1 = Sunday … 7 = Saturday).
     var trainingDays: Set<Int> = [2, 3, 4, 5, 6]
-    /// Weekday whose snacks are all mobility (0 = none).
+    /// Weekday whose sessions are all mobility (0 = none).
     var mobilityOnlyWeekday = 4
     var reminderStyle = ReminderStyle.notifyThenWindow
-    /// With `notifyThenWindow`, minutes before the snack window opens by itself.
+    /// With `notifyThenWindow`, minutes before the session window opens by itself.
     var graceMinutes = 5
     /// No reminders before this time (nil = not paused). `Date.distantFuture` = until you turn them back on.
     var pausedUntil: Date?
     var voiceEnabled = true
     /// AVSpeechSynthesisVoice identifier; nil = best installed English voice.
     var voiceID: String?
-    /// Exercises you never want in a snack.
+    /// Exercises you never want in a session.
     var excluded: Set<String> = []
     /// Your kettlebells.
     var equipment = Equipment()
@@ -85,7 +85,7 @@ struct Settings: Codable, Equatable {
     private enum CodingKeys: String, CodingKey {
         case startMinute, endMinute, intervalMinutes, scheduleMode, exactTimes, trainingDays, mobilityOnlyWeekday
         case reminderStyle, graceMinutes, pausedUntil, voiceEnabled, voiceID, excluded, equipment
-        // Before minutes and intervals: whole hours, one snack an hour.
+        // Before minutes and intervals: whole hours, one session an hour.
         case startHour, endHour
     }
 

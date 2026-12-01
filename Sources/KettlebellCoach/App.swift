@@ -72,20 +72,20 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
             return
         }
 
-        // Debug: `KettlebellCoach --snack SA` opens that snack now (SA/SB/SC strength, K1/K2 skill, M1-M3 mobility;
+        // Debug: `KettlebellCoach --session SA` opens that session now (SA/SB/SC strength, K1/K2 skill, M1-M3 mobility;
         // add --swings for the week-3+ versions, --exercise ID for one move, --checkin to fill in a throwaway
-        // check-in first and see the snack tailored). Nothing is saved.
-        if let i = args.firstIndex(of: "--snack"), i + 1 < args.count {
+        // check-in first and see the session tailored). Nothing is saved.
+        if let i = args.firstIndex(of: "--session"), i + 1 < args.count {
             let code = args[i + 1]
             let show: (CheckIn?) -> Void = { [weak self] checkIn in
                 guard let self else { return }
-                var snacks = [Program.snack(code, swings: args.contains("--swings"), progress: store.progress)]
+                var sessions = [Program.session(code, swings: args.contains("--swings"), progress: store.progress)]
                 if let e = args.firstIndex(of: "--exercise"), e + 1 < args.count {
                     let exercise = Library.exercise(args[e + 1])
-                    snacks[0].items = [Program.mobility(exercise, perSide: exercise.perSide)]
+                    sessions[0].items = [Program.mobility(exercise, perSide: exercise.perSide)]
                 }
-                let notes = Tailor.apply(&snacks, checkIn: checkIn, history: store.checkIns, yesterday: [], seed: 0)
-                let slot = Slot(index: 99, minute: Slot.now(snacks[0]).minute, snack: snacks[0])
+                let notes = Tailor.apply(&sessions, checkIn: checkIn, history: store.checkIns, yesterday: [], seed: 0)
+                let slot = Slot(index: 99, minute: Slot.now(sessions[0]).minute, session: sessions[0])
                 overlay.show(slot: slot, notes: notes, snoozesLeft: Scheduler.maxSnoozes) { [weak self] _ in self?.overlay.close() }
             }
             // --pain lowerBack=2,thighs=3 [--energy low] [--nerve]: a scripted check-in.
@@ -112,19 +112,19 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         if store.isFirstRun { self.showDashboard(tab: .settings) }
     }
 
-    /// The first snack of a training day starts with the check-in, then shows the snack re-planned from it.
+    /// The first session of a training day starts with the check-in, then shows the session re-planned from it.
     private func present(_ slot: Slot, activate: Bool) {
         let now = Date()
-        guard store.checkIn(for: now) == nil else { return showSnack(slot, activate: activate) }
+        guard store.checkIn(for: now) == nil else { return showSession(slot, activate: activate) }
         overlay.showCheckIn(day: Store.dayKey(now), existing: nil, recent: store.checkIns, activate: activate) { [weak self] checkIn in
             guard let self else { return }
             store.saveCheckIn(checkIn)
             let tailored = store.slots(for: now).first { $0.index == slot.index } ?? slot
-            showSnack(tailored)
+            showSession(tailored)
         }
     }
 
-    private func showSnack(_ slot: Slot, activate: Bool = true) {
+    private func showSession(_ slot: Slot, activate: Bool = true) {
         let now = Date()
         overlay.show(slot: slot, notes: store.plan(for: now).notes, snoozesLeft: scheduler.snoozesLeft(slot), activate: activate) { [weak self] outcome in
             guard let self else { return }
@@ -197,10 +197,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         appMenu.addItem(.separator())
         appMenu.addItem(menuItem("Quit Kettlebell Buddy", #selector(NSApplication.terminate(_:)), key: "q", target: NSApp))
 
-        let snackMenu = NSMenu(title: "Snack")
-        snackMenu.addItem(menuItem("Open Dashboard", #selector(openDashboardFromMenu), key: "1", target: self))
-        snackMenu.addItem(menuItem("Start Next Snack", #selector(startNextSnack), key: "n", target: self))
-        snackMenu.addItem(menuItem("Check In…", #selector(checkInFromMenu), target: self))
+        let sessionMenu = NSMenu(title: "Session")
+        sessionMenu.addItem(menuItem("Open Dashboard", #selector(openDashboardFromMenu), key: "1", target: self))
+        sessionMenu.addItem(menuItem("Start Next Session", #selector(startNextSession), key: "n", target: self))
+        sessionMenu.addItem(menuItem("Check In…", #selector(checkInFromMenu), target: self))
 
         // Nil targets go to whichever window or text field is focused, like any Mac app.
         let editMenu = NSMenu(title: "Edit")
@@ -226,7 +226,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         windowMenu.addItem(.separator())
         windowMenu.addItem(menuItem("Bring All to Front", #selector(NSApplication.arrangeInFront(_:)), target: NSApp))
 
-        for submenu in [appMenu, editMenu, viewMenu, snackMenu, windowMenu] {
+        for submenu in [appMenu, editMenu, viewMenu, sessionMenu, windowMenu] {
             let item = NSMenuItem(title: submenu.title, action: nil, keyEquivalent: "")
             item.submenu = submenu
             main.addItem(item)
@@ -243,18 +243,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
 
     @objc private func openSettings() { showDashboard(tab: .settings) }
     @objc private func openDashboardFromMenu() { showDashboard() }
-    @objc private func startNextSnack() { scheduler.startNow() }
+    @objc private func startNextSession() { scheduler.startNow() }
     @objc private func checkInFromMenu() { updateCheckIn() }
 
     func validateMenuItem(_ item: NSMenuItem) -> Bool {
         switch item.action {
-        case #selector(startNextSnack): return scheduler.nextOpenSlot() != nil && !scheduler.overlayVisible
+        case #selector(startNextSession): return scheduler.nextOpenSlot() != nil && !scheduler.overlayVisible
         case #selector(checkInFromMenu): return !scheduler.overlayVisible
         default: return true
         }
     }
 
-    /// Starts (or redoes) a scheduled snack from the dashboard. An open or minimized snack is replaced.
+    /// Starts (or redoes) a scheduled session from the dashboard. An open or minimized session is replaced.
     func startSlot(_ slot: Slot) {
         closeOpenOverlay()
         scheduler.start(slot)
@@ -264,19 +264,19 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
     func startWorkout(_ workout: Program.Workout) {
         closeOpenOverlay()
         let now = Date()
-        var snacks = [Program.snack(for: workout, start: store.startDate, progress: store.progress, date: now)]
-        _ = Tailor.apply(&snacks, checkIn: store.checkIn(for: now), history: store.checkIns, yesterday: [], seed: 0)
-        scheduler.start(.now(snacks[0], date: now))
+        var sessions = [Program.session(for: workout, start: store.startDate, progress: store.progress, date: now)]
+        _ = Tailor.apply(&sessions, checkIn: store.checkIn(for: now), history: store.checkIns, yesterday: [], seed: 0)
+        scheduler.start(.now(sessions[0], date: now))
     }
 
     /// Starts a workout you built, tailored to today's check-in. Logged as an extra session.
     func startCustom(_ workout: CustomWorkout) {
-        var snacks = [workout.snack()]
-        guard !snacks[0].items.isEmpty else { return }
+        var sessions = [workout.session()]
+        guard !sessions[0].items.isEmpty else { return }
         closeOpenOverlay()
         let now = Date()
-        _ = Tailor.apply(&snacks, checkIn: store.checkIn(for: now), history: store.checkIns, yesterday: [], seed: 0)
-        scheduler.start(.now(snacks[0], date: now))
+        _ = Tailor.apply(&sessions, checkIn: store.checkIn(for: now), history: store.checkIns, yesterday: [], seed: 0)
+        scheduler.start(.now(sessions[0], date: now))
     }
 
     private func closeOpenOverlay() {

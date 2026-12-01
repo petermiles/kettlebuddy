@@ -1,6 +1,6 @@
 import Foundation
 
-enum SnackKind: String, Codable {
+enum SessionKind: String, Codable {
     case strength, mobility, skill
 
     var label: String {
@@ -12,8 +12,8 @@ enum SnackKind: String, Codable {
     }
 }
 
-/// One exercise inside a snack. Exactly one of `reps` or `seconds` is set.
-struct SnackItem: Identifiable {
+/// One exercise inside a session. Exactly one of `reps` or `seconds` is set.
+struct SessionItem: Identifiable {
     let exerciseID: String
     var sets: Int
     var reps: Int?
@@ -32,11 +32,11 @@ struct SnackItem: Identifiable {
     }
 }
 
-struct Snack: Identifiable {
+struct Session: Identifiable {
     let id: String
     let title: String
-    let kind: SnackKind
-    var items: [SnackItem]
+    let kind: SessionKind
+    var items: [SessionItem]
 
     var swingReps: Int {
         items.filter { $0.exerciseID == Library.swing.id }.reduce(0) { $0 + $1.sets * ($1.reps ?? 0) }
@@ -49,19 +49,19 @@ struct Slot: Identifiable {
     let index: Int
     /// Reminder time, in minutes after midnight.
     let minute: Int
-    let snack: Snack
+    let session: Session
     var id: Int { index }
 
     var timeText: String { Settings.timeText(minute) }
 
-    /// A snack started by hand right now (a workout, a redo), outside the schedule.
-    static func now(_ snack: Snack, date: Date = Date()) -> Slot {
+    /// A session started by hand right now (a workout, a redo), outside the schedule.
+    static func now(_ session: Session, date: Date = Date()) -> Slot {
         let c = Calendar.current.dateComponents([.hour, .minute], from: date)
-        return Slot(index: -1, minute: (c.hour ?? 0) * 60 + (c.minute ?? 0), snack: snack)
+        return Slot(index: -1, minute: (c.hour ?? 0) * 60 + (c.minute ?? 0), session: session)
     }
 }
 
-/// Builds each weekday's snacks from the program week and your progression.
+/// Builds each weekday's sessions from the program week and your progression.
 enum Program {
     /// Your settings (hours, days, exclusions). The store sets this on load and whenever you change them.
     static var settings = Settings()
@@ -89,7 +89,7 @@ enum Program {
 
     static func plan(
         for date: Date, start: Date, progress: [String: ExerciseProgress],
-        checkIn: CheckIn? = nil, history: [CheckIn] = [], yesterday: [SnackRecord] = [], introduced: Set<String> = [],
+        checkIn: CheckIn? = nil, history: [CheckIn] = [], yesterday: [SessionRecord] = [], introduced: Set<String> = [],
         calendar: Calendar = .current
     ) -> DayPlan {
         guard isTrainingDay(date, calendar: calendar) else { return DayPlan(slots: [], notes: []) }
@@ -101,16 +101,16 @@ enum Program {
         let kinds = (0..<settings.slotsPerDay).map { pattern[$0 % pattern.count] }
 
         let day = max(calendar.dateComponents([.day], from: calendar.startOfDay(for: start), to: calendar.startOfDay(for: date)).day ?? 0, 0)
-        var snacks = kinds.enumerated().map { i, code in
-            snack(code, swings: swingsUnlocked, progress: progress, rotation: day * kinds.count + i)
+        var sessions = kinds.enumerated().map { i, code in
+            session(code, swings: swingsUnlocked, progress: progress, rotation: day * kinds.count + i)
         }
-        var notes = addVariety(&snacks, week: week, day: day, introduced: introduced, progress: progress, mobilityOnly: mobilityOnly)
-        notes += Tailor.apply(&snacks, checkIn: checkIn, history: history, yesterday: yesterday, seed: day)
-        removeExcluded(&snacks)
-        if swingsUnlocked { capSwings(&snacks, cap: swingCap(week: week)) }
+        var notes = addVariety(&sessions, week: week, day: day, introduced: introduced, progress: progress, mobilityOnly: mobilityOnly)
+        notes += Tailor.apply(&sessions, checkIn: checkIn, history: history, yesterday: yesterday, seed: day)
+        removeExcluded(&sessions)
+        if swingsUnlocked { capSwings(&sessions, cap: swingCap(week: week)) }
 
         let times = settings.slotTimes
-        return DayPlan(slots: snacks.enumerated().map { i, s in Slot(index: i, minute: times[i], snack: s) }, notes: notes)
+        return DayPlan(slots: sessions.enumerated().map { i, s in Slot(index: i, minute: times[i], session: s) }, notes: notes)
     }
 
     /// Moves the app may use this week: unlocked by week and not switched off.
@@ -119,40 +119,40 @@ enum Program {
     }
 
     /// Keeps the program growing:
-    /// - The first skill snack of the day teaches one new unlocked move you haven't done yet (light, few reps).
-    /// - Each strength snack gets one extra move from the ones you already know, rotating daily by role.
-    private static func addVariety(_ snacks: inout [Snack], week: Int, day: Int, introduced: Set<String>,
+    /// - The first skill session of the day teaches one new unlocked move you haven't done yet (light, few reps).
+    /// - Each strength session gets one extra move from the ones you already know, rotating daily by role.
+    private static func addVariety(_ sessions: inout [Session], week: Int, day: Int, introduced: Set<String>,
                                    progress: [String: ExerciseProgress], mobilityOnly: Bool) -> [String] {
         guard !mobilityOnly else { return [] }
         var notes: [String] = []
         let pool = unlocked(week: week)
-        let base = Set(snacks.flatMap(\.items).map(\.exerciseID))
+        let base = Set(sessions.flatMap(\.items).map(\.exerciseID))
 
         if let new = pool.filter({ !introduced.contains($0.id) && !base.contains($0.id) })
             .sorted(by: { ($0.introWeek, $0.level.rawValue, $0.name) < ($1.introWeek, $1.level.rawValue, $1.name) }).first,
-           let k = snacks.firstIndex(where: { $0.kind == .skill }) {
+           let k = sessions.firstIndex(where: { $0.kind == .skill }) {
             let p = progress[new.id] ?? ExerciseProgress(for: new)
             let amount = new.repRange.lowerBound
-            snacks[k] = Snack(id: snacks[k].id, title: "New move: \(new.name)", kind: .skill, items: [
-                SnackItem(exerciseID: new.id, sets: 2, reps: new.timed ? nil : amount, seconds: new.timed ? amount : nil,
+            sessions[k] = Session(id: sessions[k].id, title: "New move: \(new.name)", kind: .skill, items: [
+                SessionItem(exerciseID: new.id, sets: 2, reps: new.timed ? nil : amount, seconds: new.timed ? amount : nil,
                           perSide: new.perSide, weightIndex: new.kind == .bell ? max(p.weightIndex - 1, 0) : nil, restSeconds: 45),
             ])
             notes.append("New move today: \(new.name). Light weight, few reps: just learn the shape.")
         }
 
-        // Extra role per strength snack, in order: SA, SB, SC.
+        // Extra role per strength session, in order: SA, SB, SC.
         let roles: [[ExerciseCategory]] = [[.push, .fullBody], [.core, .carry], [.ballistic, .squat, .hinge]]
         var strengthIndex = 0
-        for s in snacks.indices where snacks[s].kind == .strength {
+        for s in sessions.indices where sessions[s].kind == .strength {
             defer { strengthIndex += 1 }
             let cats = roles[strengthIndex % roles.count]
-            let inSnack = Set(snacks[s].items.map(\.exerciseID))
-            let options = pool.filter { introduced.contains($0.id) && cats.contains($0.category) && !inSnack.contains($0.id) }
+            let inSession = Set(sessions[s].items.map(\.exerciseID))
+            let options = pool.filter { introduced.contains($0.id) && cats.contains($0.category) && !inSession.contains($0.id) }
                 .sorted { $0.id < $1.id }
             guard !options.isEmpty else { continue }
             let e = options[(day + strengthIndex) % options.count]
             let p = progress[e.id] ?? ExerciseProgress(for: e)
-            snacks[s].items.append(SnackItem(
+            sessions[s].items.append(SessionItem(
                 exerciseID: e.id, sets: 2, reps: e.timed ? nil : p.reps, seconds: e.timed ? p.reps : nil,
                 perSide: e.perSide, weightIndex: e.kind == .bell ? p.weightIndex : nil, restSeconds: 45
             ))
@@ -160,16 +160,16 @@ enum Program {
         return notes
     }
 
-    /// Drops exercises you've turned off. Leg mobility picks another allowed move; a snack left empty becomes mobility.
-    private static func removeExcluded(_ snacks: inout [Snack]) {
+    /// Drops exercises you've turned off. Leg mobility picks another allowed move; a session left empty becomes mobility.
+    private static func removeExcluded(_ sessions: inout [Session]) {
         let off = settings.excluded
         guard !off.isEmpty else { return }
         let lowerAllowed = lowerBodyPool.filter { !off.contains($0.exerciseID) }
         let mobilityAllowed = [Library.chinTuck, Library.scapSqueeze, Library.wallAngel, Library.catCow]
             .filter { !off.contains($0.id) }.map { mobility($0) }
-        for s in snacks.indices {
-            var items: [SnackItem] = []
-            for item in snacks[s].items {
+        for s in sessions.indices {
+            var items: [SessionItem] = []
+            for item in sessions[s].items {
                 if !off.contains(item.exerciseID) {
                     items.append(item)
                 } else if lowerBodyPool.contains(where: { $0.exerciseID == item.exerciseID }),
@@ -179,16 +179,16 @@ enum Program {
             }
             if items.isEmpty {
                 items = Array((mobilityAllowed + lowerAllowed).prefix(3))
-                snacks[s] = Snack(id: snacks[s].id, title: "Mobility", kind: .mobility, items: items)
+                sessions[s] = Session(id: sessions[s].id, title: "Mobility", kind: .mobility, items: items)
             } else {
-                snacks[s].items = items
+                sessions[s].items = items
             }
         }
     }
 
-    static func item(_ e: Exercise, sets: Int, progress: [String: ExerciseProgress], perSide: Bool = false, rest: Int = 45, seconds: Bool = false) -> SnackItem {
+    static func item(_ e: Exercise, sets: Int, progress: [String: ExerciseProgress], perSide: Bool = false, rest: Int = 45, seconds: Bool = false) -> SessionItem {
         let p = progress[e.id] ?? ExerciseProgress(for: e)
-        return SnackItem(
+        return SessionItem(
             exerciseID: e.id,
             sets: sets,
             reps: seconds ? nil : p.reps,
@@ -199,12 +199,12 @@ enum Program {
         )
     }
 
-    static func mobility(_ e: Exercise, perSide: Bool = false, seconds: Bool = false) -> SnackItem {
+    static func mobility(_ e: Exercise, perSide: Bool = false, seconds: Bool = false) -> SessionItem {
         let reps = e.repRange.lowerBound
-        return SnackItem(exerciseID: e.id, sets: 1, reps: seconds ? nil : reps, seconds: seconds ? reps : nil, perSide: perSide, restSeconds: 10)
+        return SessionItem(exerciseID: e.id, sets: 1, reps: seconds ? nil : reps, seconds: seconds ? reps : nil, perSide: perSide, restSeconds: 10)
     }
 
-    /// Hip, thigh, hamstring and ankle moves for sitting all day. Each mobility snack gets one, rotating through the day.
+    /// Hip, thigh, hamstring and ankle moves for sitting all day. Each mobility session gets one, rotating through the day.
     static let lowerBodyPool = [
         mobility(Library.hipFlexorStretch, perSide: true, seconds: true),
         mobility(Library.hamstringStretch, perSide: true, seconds: true),
@@ -213,34 +213,34 @@ enum Program {
         mobility(Library.calfStretch, perSide: true, seconds: true),
     ]
 
-    static func lowerBodyMove(_ rotation: Int) -> SnackItem {
+    static func lowerBodyMove(_ rotation: Int) -> SessionItem {
         lowerBodyPool[rotation % lowerBodyPool.count]
     }
 
-    /// `rotation` picks the lower-body move for mobility snacks; it differs per slot and per day.
-    static func snack(_ code: String, swings: Bool, progress p: [String: ExerciseProgress], rotation: Int = 0) -> Snack {
+    /// `rotation` picks the lower-body move for mobility sessions; it differs per slot and per day.
+    static func session(_ code: String, swings: Bool, progress p: [String: ExerciseProgress], rotation: Int = 0) -> Session {
         switch code {
         case "M1":
-            return Snack(id: code, title: "Neck reset + legs", kind: .mobility, items: [
+            return Session(id: code, title: "Neck reset + legs", kind: .mobility, items: [
                 mobility(Library.chinTuck), mobility(Library.scapSqueeze), lowerBodyMove(rotation),
             ])
         case "M2":
-            return Snack(id: code, title: "Upper-back opener + legs", kind: .mobility, items: [
+            return Session(id: code, title: "Upper-back opener + legs", kind: .mobility, items: [
                 mobility(Library.wallAngel), mobility(Library.thoracicRotation, perSide: true), lowerBodyMove(rotation),
             ])
         case "M3":
-            return Snack(id: code, title: "Desk unwind + legs", kind: .mobility, items: [
+            return Session(id: code, title: "Desk unwind + legs", kind: .mobility, items: [
                 mobility(Library.catCow), mobility(Library.upperTrapStretch, perSide: true, seconds: true), lowerBodyMove(rotation),
             ])
         case "SA":
             let first = swings
                 ? item(Library.swing, sets: 3, progress: p, rest: 60)
                 : item(Library.deadlift, sets: 2, progress: p)
-            return Snack(id: code, title: swings ? "Swings + squats" : "Deadlifts + squats", kind: .strength, items: [
+            return Session(id: code, title: swings ? "Swings + squats" : "Deadlifts + squats", kind: .strength, items: [
                 first, item(Library.gobletSquat, sets: 2, progress: p),
             ])
         case "SB":
-            return Snack(id: code, title: "Row + carry", kind: .strength, items: [
+            return Session(id: code, title: "Row + carry", kind: .strength, items: [
                 item(Library.row, sets: 2, progress: p, perSide: true, rest: 30),
                 item(Library.suitcaseMarch, sets: 1, progress: p, perSide: true, rest: 20, seconds: true),
             ])
@@ -248,28 +248,28 @@ enum Program {
             let first = swings
                 ? item(Library.swing, sets: 3, progress: p, rest: 60)
                 : item(Library.gobletSquat, sets: 2, progress: p)
-            return Snack(id: code, title: swings ? "Swings + deadlifts" : "Squats + deadlifts", kind: .strength, items: [
+            return Session(id: code, title: swings ? "Swings + deadlifts" : "Squats + deadlifts", kind: .strength, items: [
                 first, item(Library.deadlift, sets: 2, progress: p),
             ])
         case "K1":
-            return Snack(id: code, title: "Hinge practice", kind: .skill, items: [
+            return Session(id: code, title: "Hinge practice", kind: .skill, items: [
                 item(Library.hingeDrill, sets: 1, progress: p, rest: 20),
-                SnackItem(exerciseID: Library.deadlift.id, sets: 1, reps: 5, weightIndex: max((p[Library.deadlift.id] ?? ExerciseProgress(for: Library.deadlift)).weightIndex - 1, 0), restSeconds: 20),
+                SessionItem(exerciseID: Library.deadlift.id, sets: 1, reps: 5, weightIndex: max((p[Library.deadlift.id] ?? ExerciseProgress(for: Library.deadlift)).weightIndex - 1, 0), restSeconds: 20),
             ])
         default: // K2
             if swings {
-                return Snack(id: code, title: "Swing practice", kind: .skill, items: [
+                return Session(id: code, title: "Swing practice", kind: .skill, items: [
                     item(Library.hingeDrill, sets: 1, progress: p, rest: 20),
-                    SnackItem(exerciseID: Library.swing.id, sets: 2, reps: 5, weightIndex: (p[Library.swing.id] ?? ExerciseProgress(for: Library.swing)).weightIndex, restSeconds: 45),
+                    SessionItem(exerciseID: Library.swing.id, sets: 2, reps: 5, weightIndex: (p[Library.swing.id] ?? ExerciseProgress(for: Library.swing)).weightIndex, restSeconds: 45),
                 ])
             }
-            return Snack(id: code, title: "Squat practice", kind: .skill, items: [
-                SnackItem(exerciseID: Library.gobletSquat.id, sets: 2, reps: 5, weightIndex: max((p[Library.gobletSquat.id] ?? ExerciseProgress(for: Library.gobletSquat)).weightIndex - 1, 0), restSeconds: 30),
+            return Session(id: code, title: "Squat practice", kind: .skill, items: [
+                SessionItem(exerciseID: Library.gobletSquat.id, sets: 2, reps: 5, weightIndex: max((p[Library.gobletSquat.id] ?? ExerciseProgress(for: Library.gobletSquat)).weightIndex - 1, 0), restSeconds: 30),
             ])
         }
     }
 
-    /// A workout you can start any time from the dashboard or menu, outside the hourly snacks.
+    /// A workout you can start any time from the dashboard or menu, outside the hourly sessions.
     struct Workout: Identifiable {
         let id: String
         let title: String
@@ -278,7 +278,7 @@ enum Program {
     }
 
     static let workouts: [Workout] = [
-        Workout(id: "full", title: "Full session", blurb: "All three strength snacks back to back, plus a mobility warm-up. About 20 min.", codes: ["M1", "SA", "SB", "SC"]),
+        Workout(id: "full", title: "Full session", blurb: "All three strength sessions back to back, plus a mobility warm-up. About 20 min.", codes: ["M1", "SA", "SB", "SC"]),
         Workout(id: "SA", title: "Hinge + squat", blurb: "Deadlifts (or swings from week 3) and goblet squats. About 5 min.", codes: ["SA"]),
         Workout(id: "SB", title: "Row + carry", blurb: "Rows and a suitcase march. About 5 min.", codes: ["SB"]),
         Workout(id: "SC", title: "Squat + hinge", blurb: "Goblet squats (or swings) and deadlifts. About 5 min.", codes: ["SC"]),
@@ -286,13 +286,13 @@ enum Program {
         Workout(id: "mobility", title: "Mobility flow", blurb: "Neck, upper back and legs. About 8 min.", codes: ["M1", "M2", "M3"]),
     ]
 
-    /// Builds a workout as one snack, using today's week, your weights, exclusions and leg-move rotation.
-    static func snack(for workout: Workout, start: Date, progress: [String: ExerciseProgress], date: Date = Date()) -> Snack {
+    /// Builds a workout as one session, using today's week, your weights, exclusions and leg-move rotation.
+    static func session(for workout: Workout, start: Date, progress: [String: ExerciseProgress], date: Date = Date()) -> Session {
         let swings = programWeek(start: start, on: date) > fundamentalsWeeks
         let seed = Int(date.timeIntervalSince1970 / 3600)
-        var parts = workout.codes.enumerated().map { i, code in snack(code, swings: swings, progress: progress, rotation: seed + i) }
+        var parts = workout.codes.enumerated().map { i, code in session(code, swings: swings, progress: progress, rotation: seed + i) }
         removeExcluded(&parts)
-        var items: [SnackItem] = []
+        var items: [SessionItem] = []
         for item in parts.flatMap(\.items) {
             // One block per exercise: a repeat appearance adds sets instead of a second identical block.
             if let i = items.firstIndex(where: { $0.exerciseID == item.exerciseID }) {
@@ -301,18 +301,18 @@ enum Program {
                 items.append(item)
             }
         }
-        let kind: SnackKind = parts.contains { $0.kind == .strength } ? .strength : (parts.first?.kind ?? .mobility)
-        return Snack(id: "W-\(workout.id)", title: workout.title, kind: kind, items: items)
+        let kind: SessionKind = parts.contains { $0.kind == .strength } ? .strength : (parts.first?.kind ?? .mobility)
+        return Session(id: "W-\(workout.id)", title: workout.title, kind: kind, items: items)
     }
 
-    /// Trims swing sets, latest snack first, until the day fits under the cap.
-    private static func capSwings(_ snacks: inout [Snack], cap: Int) {
-        var total = snacks.reduce(0) { $0 + $1.swingReps }
-        for s in snacks.indices.reversed() {
-            for i in snacks[s].items.indices where snacks[s].items[i].exerciseID == Library.swing.id {
-                let reps = snacks[s].items[i].reps ?? 0
-                while total > cap, snacks[s].items[i].sets > 1 {
-                    snacks[s].items[i].sets -= 1
+    /// Trims swing sets, latest session first, until the day fits under the cap.
+    private static func capSwings(_ sessions: inout [Session], cap: Int) {
+        var total = sessions.reduce(0) { $0 + $1.swingReps }
+        for s in sessions.indices.reversed() {
+            for i in sessions[s].items.indices where sessions[s].items[i].exerciseID == Library.swing.id {
+                let reps = sessions[s].items[i].reps ?? 0
+                while total > cap, sessions[s].items[i].sets > 1 {
+                    sessions[s].items[i].sets -= 1
                     total -= reps
                 }
             }

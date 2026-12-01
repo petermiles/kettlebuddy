@@ -160,9 +160,9 @@ private struct TodayTab: View {
                     }
                 }
 
-                Text("Today's snacks").font(.headline)
+                Text("Today's sessions").font(.headline)
                 if plan.slots.isEmpty {
-                    Text("No snacks today. Change your training days in Plan & settings.").foregroundStyle(.secondary)
+                    Text("No sessions today. Change your training days in Plan & settings.").foregroundStyle(.secondary)
                 }
                 ForEach(plan.slots) { slot in
                     let record = store.record(day: day, slot: slot.index)
@@ -170,8 +170,8 @@ private struct TodayTab: View {
                         VStack(alignment: .leading, spacing: 8) {
                             HStack(spacing: 12) {
                                 Text(slot.timeText).monospacedDigit().frame(width: 80, alignment: .leading).foregroundStyle(.secondary)
-                                Text(slot.snack.title).font(.headline)
-                                Text(slot.snack.kind.label).font(.caption).padding(.horizontal, 8).padding(.vertical, 2)
+                                Text(slot.session.title).font(.headline)
+                                Text(slot.session.kind.label).font(.caption).padding(.horizontal, 8).padding(.vertical, 2)
                                     .background(.quaternary, in: Capsule())
                                 Spacer()
                                 status(record)
@@ -182,7 +182,7 @@ private struct TodayTab: View {
                                 .buttonStyle(.borderless)
                             }
                             if expanded.contains(slot.index) {
-                                ForEach(slot.snack.items) { item in
+                                ForEach(slot.session.items) { item in
                                     HStack {
                                         Text(item.exercise.name)
                                         Spacer()
@@ -228,7 +228,7 @@ private struct TodayTab: View {
     }
 
     @ViewBuilder
-    private func status(_ record: SnackRecord?) -> some View {
+    private func status(_ record: SessionRecord?) -> some View {
         switch record?.status {
         case .done: Label("Done", systemImage: "checkmark.circle.fill").foregroundStyle(.green)
         case .skipped: Label("Skipped", systemImage: "forward.circle.fill").foregroundStyle(.orange)
@@ -262,10 +262,10 @@ private struct ProgressTab: View {
             VStack(alignment: .leading, spacing: 22) {
                 HStack(spacing: 28) {
                     stat("\(store.streak())", "day streak")
-                    stat("\(totals.snacks)", "snacks this week")
+                    stat("\(totals.sessions)", "sessions this week")
                     stat("\(totals.swings)", "swings this week")
                     stat("\(totals.minutes)", "minutes this week")
-                    stat("\(recent.filter { $0.status == .done }.count)", "snacks in \(days) days")
+                    stat("\(recent.filter { $0.status == .done }.count)", "sessions in \(days) days")
                     Spacer()
                     Picker("", selection: $days) {
                         Text("2 weeks").tag(14); Text("4 weeks").tag(28); Text("12 weeks").tag(84)
@@ -275,7 +275,7 @@ private struct ProgressTab: View {
 
                 chartBox("Current targets") { targetsTable }
 
-                chartBox("Snacks per day") {
+                chartBox("Sessions per day") {
                     let counts = Dictionary(grouping: recent) { "\($0.day)|\($0.status.rawValue)" }
                         .compactMap { key, rs -> DayCount? in
                             let parts = key.split(separator: "|")
@@ -286,7 +286,7 @@ private struct ProgressTab: View {
                         ChartEmptyState(height: 200)
                     } else {
                         Chart(counts) {
-                            BarMark(x: .value("Day", $0.date, unit: .day), y: .value("Snacks", $0.count))
+                            BarMark(x: .value("Day", $0.date, unit: .day), y: .value("Sessions", $0.count))
                                 .foregroundStyle(by: .value("Status", $0.status))
                         }
                         .chartForegroundStyleScale(["done": Color.green, "skipped": Color.orange, "missed": Color.secondary.opacity(0.5)])
@@ -434,7 +434,7 @@ private struct ChartEmptyState: View {
     let height: CGFloat
 
     var body: some View {
-        Text("Charts fill in after a few days of snacks")
+        Text("Charts fill in after a few days of sessions")
             .font(.callout).foregroundStyle(.secondary).multilineTextAlignment(.center)
             .frame(maxWidth: .infinity, minHeight: height)
             .background(Color.secondary.opacity(0.12), in: RoundedRectangle(cornerRadius: 8))
@@ -471,24 +471,24 @@ private struct SettingsTab: View {
                     BellPicker(store: store)
                 }
                 Text(s.equipment.kind == .adjustable
-                     ? "Snacks tell you which plates to keep on the bell."
+                     ? "Sessions tell you which plates to keep on the bell."
                      : s.equipment.bells.isEmpty
                         ? "Pick at least one bell. Until then the app uses the adjustable bell's weights."
-                        : "Snacks tell you which bell to pick up, and progression steps up to your next heavier bell. Weights you've reached move to the nearest bell you have.")
+                        : "Sessions tell you which bell to pick up, and progression steps up to your next heavier bell. Weights you've reached move to the nearest bell you have.")
                     .foregroundStyle(.secondary)
             }
 
             Section("Reminders") {
-                Picker("When a snack is due", selection: binding(\.reminderStyle)) {
+                Picker("When a session is due", selection: binding(\.reminderStyle)) {
                     ForEach(ReminderStyle.allCases, id: \.self) { Text($0.label).tag($0) }
                 }
                 .pickerStyle(.radioGroup)
                 if s.reminderStyle == .notifyThenWindow {
-                    Stepper("Open the snack window after \(s.graceMinutes) min if you don't respond",
+                    Stepper("Open the session window after \(s.graceMinutes) min if you don't respond",
                             value: binding(\.graceMinutes), in: 1...30)
                 }
                 if s.reminderStyle != .window && !Notifier.shared.usable {
-                    Text("Notifications are off for Kettlebell Buddy, so snacks open their window instead. Turn them on in System Settings › Notifications.")
+                    Text("Notifications are off for Kettlebell Buddy, so sessions open their window instead. Turn them on in System Settings › Notifications.")
                         .foregroundStyle(.orange)
                 }
                 PauseControls(store: store)
@@ -515,7 +515,7 @@ private struct SettingsTab: View {
                 }
                 Text(s.slotsPerDay == 0
                      ? "No reminders: add a time."
-                     : "\(s.slotsPerDay) snack\(s.slotsPerDay == 1 ? "" : "s") a day: \(s.slotTimes.map(Settings.timeText).joined(separator: ", ")).")
+                     : "\(s.slotsPerDay) session\(s.slotsPerDay == 1 ? "" : "s") a day: \(s.slotTimes.map(Settings.timeText).joined(separator: ", ")).")
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
                 HStack {
@@ -536,7 +536,7 @@ private struct SettingsTab: View {
             }
 
             Section("Voice") {
-                Toggle("Spoken cues during snacks", isOn: binding(\.voiceEnabled))
+                Toggle("Spoken cues during sessions", isOn: binding(\.voiceEnabled))
                 Picker("Voice", selection: Binding(
                     get: { store.settings.voiceID ?? "" },
                     set: { id in store.updateSettings { $0.voiceID = id.isEmpty ? nil : id } }
@@ -588,7 +588,7 @@ private struct SettingsTab: View {
             } header: {
                 VStack(alignment: .leading, spacing: 2) {
                     Text("Exercises")
-                    Text("Turn moves off to keep them out of every snack. Bell moves: set the weight and reps you're at. Progression carries on from there.")
+                    Text("Turn moves off to keep them out of every session. Bell moves: set the weight and reps you're at. Progression carries on from there.")
                         .font(.caption).foregroundStyle(.secondary).textCase(nil)
                 }
             }

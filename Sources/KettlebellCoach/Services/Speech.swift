@@ -1,6 +1,6 @@
 import AVFoundation
 
-/// Spoken cues during a snack.
+/// Spoken cues during a session.
 /// - "System voice": runs `/usr/bin/say`, which speaks with whatever System Settings › Accessibility ›
 ///   Spoken Content › System voice is set to, including Siri voices that apps can't use directly.
 /// - Otherwise an installed voice by identifier, or the best installed English voice.

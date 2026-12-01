@@ -2,7 +2,7 @@
 
 A macOS menu bar app that gets you off your chair and swinging a kettlebell during the workday, and teaches you how to do it if you've never touched one.
 
-On the schedule you set (every hour from 9 to 5 on weekdays by default, or any interval or exact times you like), it reminds you to do a short "exercise snack": 2 to 5 minutes of kettlebell strength work, upper-back and neck mobility, leg mobility, or technique practice. By default a notification comes first and the snack window opens if you don't respond within a few minutes; you can choose notification only, or the window right away. The snack window is an ordinary Mac window that never steals focus on its own, and its screens scale to fit any display. You can start a snack, snooze it, minimize it to the Dock or skip it with a reason, and pause reminders for an hour, the rest of the day or until you turn them back on. Reminders wait while your microphone or camera is in use and go out after the call.
+On the schedule you set (every hour from 9 to 5 on weekdays by default, or any interval or exact times you like), it reminds you to do a short kettlebell session: 2 to 5 minutes of kettlebell strength work, upper-back and neck mobility, leg mobility, or technique practice. By default a notification comes first and the session window opens if you don't respond within a few minutes; you can choose notification only, or the window right away. The session window is an ordinary Mac window that never steals focus on its own, and its screens scale to fit any display. You can start a session, snooze it, minimize it to the Dock or skip it with a reason, and pause reminders for an hour, the rest of the day or until you turn them back on. Reminders wait while your microphone or camera is in use and go out after the call.
 
 **Watch the 53-second tour:** [media/kettlebell-buddy.mp4](media/kettlebell-buddy.mp4)
 
@@ -10,21 +10,21 @@ On the schedule you set (every hour from 9 to 5 on weekdays by default, or any i
 
 | | |
 |---|---|
-| ![A snack reminder with the plate diagram](media/screens/prompt.png) | ![Coaching a set with the 3D mannequin](media/screens/coach.png) |
-| **Snack time:** what's in it, and which plates to put on the bell | **Coaching:** a 3D demo, spoken cues and a timer for every set |
+| ![A session reminder with the plate diagram](media/screens/prompt.png) | ![Coaching a set with the 3D mannequin](media/screens/coach.png) |
+| **Session reminder:** what's in it, and which plates to put on the bell | **Coaching:** a 3D demo, spoken cues and a timer for every set |
 | ![Morning check-in body map](media/screens/checkin.png) | ![Dashboard Today tab](media/screens/today.png) |
-| **Check-in:** tap where it hurts and the day's plan adapts | **Today:** your plan, on-demand workouts and every snack's status |
+| **Check-in:** tap where it hurts and the day's plan adapts | **Today:** your plan, on-demand workouts and every session's status |
 | ![Exercise library](media/screens/library.png) | |
 | **Library:** 55 moves with the muscles they work, cues and safety notes | |
 
 ## Features
 
 - **Your schedule:** pick the days, then either a repeating reminder (every 30 min to 3 h between a start and end time) or a list of exact times. A restart never repeats a reminder you've already had.
-- **Guided snacks:** set and rep counts readable from across the room, spoken cues, automatic countdowns, rest timers and a "how did that feel" rating at the end.
+- **Guided sessions:** set and rep counts readable from across the room, spoken cues, automatic countdowns, rest timers and a "how did that feel" rating at the end.
 - **Teaching:** each of the 55 moves has a 3D mannequin animation you can rotate and slow down, a short real-person video, step-by-step cues, common mistakes, safety notes and a muscle map. About half also have start and end photos.
 - **Morning check-in:** tap where it hurts on a front/back body map. The day's plan adapts: lighter weights, swapped moves, or mobility only.
 - **Progression:** a phased beginner program (fundamentals first, swings from week 3). "Too easy" adds reps, and at the top of the rep range the weight goes up one step.
-- **Your kettlebells:** in Plan & settings, pick the Yes4All 7.8-40 lb adjustable bell (every snack shows which plates to keep on) or tap the separate bells you own, in lb or kg (every snack tells you which bell to grab, and progression steps up to your next heavier one). A new install opens there first.
+- **Your kettlebells:** in Plan & settings, pick the Yes4All 7.8-40 lb adjustable bell (every session shows which plates to keep on) or tap the separate bells you own, in lb or kg (every session tells you which bell to grab, and progression steps up to your next heavier one). A new install opens there first.
 - **Dashboard:** today's plan, streaks and charts, history of every session, settings (hours, days, voice, which moves to include), the exercise library and on-demand workouts.
 
 ## Download
@@ -58,13 +58,13 @@ This builds a release app into `~/Applications/KettlebellBuddy.app` and adds a L
 
 - **Voice:** the app uses the best English voice installed. For a natural one, download a Premium or Enhanced voice (System Settings > Accessibility > Spoken Content > System voice > Manage Voices), or pick "System voice" in the app's settings to use a Siri voice.
 - **Videos:** replace any demo video by adding `~/Library/Application Support/KettlebellCoach/videos.json`, e.g. `{"kb_deadlift": "YouTubeID"}`.
-- **Try a snack now:** `make snack S=SA` (SA/SB/SC strength, K1/K2 skill, M1-M3 mobility; add `ARGS=--swings` for the swing versions). Nothing is logged.
+- **Try a session now:** `make session S=SA` (SA/SB/SC strength, K1/K2 skill, M1-M3 mobility; add `ARGS=--swings` for the swing versions). Nothing is logged.
 
 ## Development
 
 ```sh
 swift build
-.build/debug/KettlebellCoach --snack SA --mute --window-size 1280x800   # a snack now, at a given window size
+.build/debug/KettlebellCoach --session SA --mute --window-size 1280x800   # a session now, at a given window size
 .build/debug/KettlebellCoach --dashboard --tab 0             # the dashboard without the scheduler
 .build/debug/KettlebellCoach --render kb_deadlift,windmill /tmp/poses   # pose contact sheets, then quits
 ```

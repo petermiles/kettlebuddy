@@ -4,7 +4,7 @@ enum ExerciseKind {
     case bell, bodyweight, mobility
 }
 
-/// Movement pattern, used to group the library and to pick a move for each role in a strength snack.
+/// Movement pattern, used to group the library and to pick a move for each role in a strength session.
 enum ExerciseCategory: String, CaseIterable {
     case hinge = "Hinges", ballistic = "Swings & ballistics", squat = "Squats & lunges", push = "Push",
          pull = "Pull & arms", core = "Core", carry = "Carries", fullBody = "Full body", mobility = "Mobility"
@@ -62,7 +62,7 @@ struct Exercise: Identifiable {
     /// Rep range used by progression: reps climb by `repStep` to the top, then the weight goes up a dial step.
     var repRange: ClosedRange<Int> = 5...10
     var repStep = 1
-    /// Library grouping and the role this move can fill in a snack.
+    /// Library grouping and the role this move can fill in a session.
     var category: ExerciseCategory = .mobility
     var level: ExerciseLevel = .beginner
     /// Muscles doing most of the work (dark orange on the map) and helpers (light orange).

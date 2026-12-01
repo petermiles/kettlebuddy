@@ -58,7 +58,7 @@ struct CheckIn: Codable {
     }
 }
 
-/// Adjusts a day's snacks to today's check-in and the last few days.
+/// Adjusts a day's sessions to today's check-in and the last few days.
 enum Tailor {
     /// Body areas each move puts load on.
     static let loads: [String: [PainArea]] = [
@@ -96,7 +96,7 @@ enum Tailor {
         .knees: [Library.calfStretch.id, Library.quadStretch.id],
     ]
 
-    static func apply(_ snacks: inout [Snack], checkIn: CheckIn?, history: [CheckIn], yesterday: [SnackRecord], seed: Int) -> [String] {
+    static func apply(_ sessions: inout [Session], checkIn: CheckIn?, history: [CheckIn], yesterday: [SessionRecord], seed: Int) -> [String] {
         var notes: [String] = []
         guard let checkIn else { return notes }
 
@@ -119,7 +119,7 @@ enum Tailor {
 
         let hardYesterday = yesterday.filter { $0.rating == .tooHard }.count >= 2
         let trimSet = checkIn.energy == .low || hardYesterday
-        if checkIn.energy == .low { notes.append("Low energy: one fewer set in each strength snack.") }
+        if checkIn.energy == .low { notes.append("Low energy: one fewer set in each strength session.") }
         if hardYesterday { notes.append("Yesterday felt too hard twice: one fewer set today.") }
         if checkIn.nerve {
             notes.append("Sharp, shooting, numb or tingling pain: strength work is off today, mobility only. If it keeps happening, see a doctor or physio.")
@@ -127,19 +127,19 @@ enum Tailor {
 
         var lowerIndex = seed
         var noted = Set<String>()
-        for s in snacks.indices {
-            if snacks[s].kind == .mobility {
-                if !choices.isEmpty, let last = snacks[s].items.indices.last {
-                    snacks[s].items[last] = choices[lowerIndex % choices.count]
+        for s in sessions.indices {
+            if sessions[s].kind == .mobility {
+                if !choices.isEmpty, let last = sessions[s].items.indices.last {
+                    sessions[s].items[last] = choices[lowerIndex % choices.count]
                     lowerIndex += 1
                 }
                 continue
             }
             if checkIn.nerve {
-                snacks[s] = recovery(snacks[s].id, choices: choices, index: &lowerIndex)
+                sessions[s] = recovery(sessions[s].id, choices: choices, index: &lowerIndex)
                 continue
             }
-            snacks[s].items = snacks[s].items.compactMap { item in
+            sessions[s].items = sessions[s].items.compactMap { item in
                 var item = item
                 let (lvl, area) = level(item.exerciseID)
                 let name = item.exercise.name
@@ -161,8 +161,8 @@ enum Tailor {
                 }
                 return item
             }
-            if snacks[s].items.isEmpty {
-                snacks[s] = recovery(snacks[s].id, choices: choices, index: &lowerIndex)
+            if sessions[s].items.isEmpty {
+                sessions[s] = recovery(sessions[s].id, choices: choices, index: &lowerIndex)
             }
         }
 
@@ -177,13 +177,13 @@ enum Tailor {
         return notes
     }
 
-    private static func recovery(_ id: String, choices: [SnackItem], index: inout Int) -> Snack {
+    private static func recovery(_ id: String, choices: [SessionItem], index: inout Int) -> Session {
         var items = [Program.mobility(Library.catCow), Program.mobility(Library.thoracicRotation, perSide: true)]
         if !choices.isEmpty {
             items.append(choices[index % choices.count])
             if choices.count > 1 { items.append(choices[(index + 1) % choices.count]) }
             index += 2
         }
-        return Snack(id: id, title: "Recovery mobility", kind: .mobility, items: items)
+        return Session(id: id, title: "Recovery mobility", kind: .mobility, items: items)
     }
 }

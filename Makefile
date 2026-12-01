@@ -8,7 +8,7 @@ AGENT    := $(HOME)/Library/LaunchAgents/$(LABEL).plist
 DEST     := $(HOME)/Applications/$(NAME).app
 UID      := $(shell id -u)
 
-.PHONY: build app install uninstall run snack dmg
+.PHONY: build app install uninstall run session dmg
 
 # `make dmg ARCHFLAGS="--arch arm64 --arch x86_64" VERSION=1.2.0` builds a universal download.
 ARCHFLAGS ?=
@@ -49,6 +49,6 @@ uninstall:
 	rm -f $(AGENT)
 	rm -rf $(DEST) $(HOME)/Applications/$(APP).app
 
-# Try a snack without waiting for the schedule: make snack S=SA  (add ARGS=--swings for week-3+ versions)
-snack: build
-	.build/release/$(APP) --snack $(or $(S),SA) $(ARGS)
+# Try a session without waiting for the schedule: make session S=SA  (add ARGS=--swings for week-3+ versions)
+session: build
+	.build/release/$(APP) --session $(or $(S),SA) $(ARGS)

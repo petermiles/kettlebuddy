@@ -1,28 +1,34 @@
 import Foundation
 import Observation
 
-struct SnackRecord: Codable, Identifiable {
+struct SessionRecord: Codable, Identifiable {
     enum Status: String, Codable { case done, skipped, missed }
 
     var id: String { "\(day)#\(slot)" }
     let day: String // yyyy-MM-dd, local time
     let slot: Int
-    let snackID: String
+    let sessionID: String
     let title: String
-    let kind: SnackKind
+    let kind: SessionKind
     let status: Status
     var reason: String?
     var rating: ExerciseProgress.Rating?
     var swingReps = 0
     var minutes = 0
-    /// What the snack contained, e.g. "Kettlebell deadlift · 2 × 6 reps @ 17.9 lb". Optional for older logs.
+    /// What the session contained, e.g. "Kettlebell deadlift · 2 × 6 reps @ 17.9 lb". Optional for older logs.
     var items: [String]?
     let at: Date
+
+    // Logs store the session id under its original name.
+    private enum CodingKeys: String, CodingKey {
+        case day, slot, title, kind, status, reason, rating, swingReps, minutes, items, at
+        case sessionID = "snackID"
+    }
 }
 
 private struct StoreFile: Codable {
     var startDate: Date
-    var records: [SnackRecord]
+    var records: [SessionRecord]
     var progress: [String: ExerciseProgress]
     /// Optional so logs written before check-ins existed still load.
     var checkIns: [CheckIn]?
@@ -36,7 +42,7 @@ private struct StoreFile: Codable {
 struct ReminderState: Codable {
     /// When the reminder first went out (notification or window).
     var promptedAt: Date?
-    /// The snack window has been opened for it.
+    /// The session window has been opened for it.
     var windowOpened = false
     var snoozes = 0
     var snoozedUntil: Date?
@@ -49,11 +55,11 @@ final class Store {
         .appendingPathComponent("KettlebellCoach", isDirectory: true)
     private static let file = directory.appendingPathComponent("log.json")
 
-    /// Days that count toward the streak need at least this many finished snacks.
+    /// Days that count toward the streak need at least this many finished sessions.
     static let streakThreshold = 4
 
     private(set) var startDate: Date
-    private(set) var records: [SnackRecord]
+    private(set) var records: [SessionRecord]
     private(set) var progress: [String: ExerciseProgress]
     private(set) var checkIns: [CheckIn]
     private(set) var settings: Settings
@@ -153,7 +159,7 @@ final class Store {
         save()
     }
 
-    /// Today's snacks, tailored to today's check-in, the week's earlier check-ins and how the last training day felt.
+    /// Today's sessions, tailored to today's check-in, the week's earlier check-ins and how the last training day felt.
     func plan(for date: Date) -> Program.DayPlan {
         let cal = Calendar.current
         var prev = cal.date(byAdding: .day, value: -1, to: date)!
@@ -169,7 +175,7 @@ final class Store {
         )
     }
 
-    /// Exercises you've done at least once (from finished snacks' item lines "Name · ..."). New moves are introduced from outside this set.
+    /// Exercises you've done at least once (from finished sessions' item lines "Name · ..."). New moves are introduced from outside this set.
     var introducedExercises: Set<String> {
         let names = Set(records.filter { $0.status == .done }.flatMap { $0.items ?? [] }.compactMap { $0.components(separatedBy: " · ").first })
         return Set(Library.all.filter { names.contains($0.name) }.map(\.id))
@@ -194,7 +200,7 @@ final class Store {
         plan(for: date).slots
     }
 
-    func record(day: String, slot: Int) -> SnackRecord? {
+    func record(day: String, slot: Int) -> SessionRecord? {
         records.last { $0.day == day && $0.slot == slot }
     }
 
@@ -204,16 +210,16 @@ final class Store {
     /// The app's one store, for small controls (like the overlay's mute button) that aren't handed it.
     private(set) static weak var current: Store?
 
-    /// Logs a snack. Finishing a snack that was missed or skipped earlier today replaces that record (made up).
+    /// Logs a session. Finishing a session that was missed or skipped earlier today replaces that record (made up).
     /// Otherwise a slot that's already logged (a redo) or a negative index (a workout started by hand)
     /// is stored as an extra session on its own index, so the schedule's record stays as it was.
     /// `usedWeights` (exercise id → dial index) replaces the planned weight where you used a different one.
-    func log(_ status: SnackRecord.Status, slot: Slot, on date: Date, reason: String? = nil, rating: ExerciseProgress.Rating? = nil,
+    func log(_ status: SessionRecord.Status, slot: Slot, on date: Date, reason: String? = nil, rating: ExerciseProgress.Rating? = nil,
              usedWeights: [String: Int] = [:]) {
         let day = Self.dayKey(date)
-        var snack = slot.snack
-        for i in snack.items.indices {
-            if let w = usedWeights[snack.items[i].exerciseID] { snack.items[i].weightIndex = w }
+        var session = slot.session
+        for i in session.items.indices {
+            if let w = usedWeights[session.items[i].exerciseID] { session.items[i].weightIndex = w }
         }
         var index = slot.index
         if index >= 0, status == .done,
@@ -224,16 +230,16 @@ final class Store {
             guard status != .missed else { return }
             index = Self.extraSlotBase + records.filter { $0.day == day && $0.slot >= Self.extraSlotBase }.count
         }
-        records.append(SnackRecord(
-            day: day, slot: index, snackID: snack.id, title: snack.title, kind: snack.kind,
+        records.append(SessionRecord(
+            day: day, slot: index, sessionID: session.id, title: session.title, kind: session.kind,
             status: status, reason: reason, rating: rating,
-            swingReps: status == .done ? snack.swingReps : 0,
-            minutes: status == .done ? snack.minutes : 0,
-            items: snack.itemLines,
+            swingReps: status == .done ? session.swingReps : 0,
+            minutes: status == .done ? session.minutes : 0,
+            items: session.itemLines,
             at: Date()
         ))
         if let rating, status == .done {
-            for item in snack.items where item.exercise.kind == .bell {
+            for item in session.items where item.exercise.kind == .bell {
                 let old = progress[item.exerciseID] ?? ExerciseProgress(for: item.exercise)
                 var p = old
                 // Rate against what you actually lifted: a changed weight becomes the new starting point.
@@ -253,7 +259,7 @@ final class Store {
         return records.filter { $0.day == day && $0.status == .done }.count
     }
 
-    /// Consecutive training days with at least `streakThreshold` snacks done. Today counts once it qualifies
+    /// Consecutive training days with at least `streakThreshold` sessions done. Today counts once it qualifies
     /// and never breaks the streak while it's still in progress.
     func streak(now: Date = Date()) -> Int {
         let cal = Calendar.current
@@ -271,7 +277,7 @@ final class Store {
         return count
     }
 
-    struct WeekTotals { var snacks = 0, swings = 0, minutes = 0, skipped = 0 }
+    struct WeekTotals { var sessions = 0, swings = 0, minutes = 0, skipped = 0 }
 
     func weekTotals(now: Date = Date()) -> WeekTotals {
         let cal = Calendar.current
@@ -279,7 +285,7 @@ final class Store {
         var t = WeekTotals()
         for r in records where r.at >= week.start && r.at < week.end {
             switch r.status {
-            case .done: t.snacks += 1; t.swings += r.swingReps; t.minutes += r.minutes
+            case .done: t.sessions += 1; t.swings += r.swingReps; t.minutes += r.minutes
             case .skipped: t.skipped += 1
             case .missed: break
             }
@@ -314,7 +320,7 @@ final class Store {
     }
 }
 
-extension Snack {
+extension Session {
     /// One line per exercise, e.g. "Kettlebell deadlift · 2 × 6 reps @ 17.9 lb".
     var itemLines: [String] {
         items.map { item in

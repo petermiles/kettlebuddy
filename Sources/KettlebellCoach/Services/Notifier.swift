@@ -1,8 +1,8 @@
 import Foundation
 import UserNotifications
 
-/// Snack reminders as macOS notifications, with "Start now" and "Snooze" buttons. Clicking the notification
-/// starts the snack too.
+/// Session reminders as macOS notifications, with "Start now" and "Snooze" buttons. Clicking the notification
+/// starts the session too.
 final class Notifier: NSObject, UNUserNotificationCenterDelegate {
     static let shared = Notifier()
 
@@ -15,7 +15,7 @@ final class Notifier: NSObject, UNUserNotificationCenterDelegate {
     /// Notifications need an app bundle (the installed app); a bare debug build has none.
     private var available: Bool { Bundle.main.bundleIdentifier != nil }
     /// Notifications can be shown. When they can't (debug build, or turned off in System Settings), reminders
-    /// open the snack window instead.
+    /// open the session window instead.
     var usable: Bool { available && allowed }
 
     func setUp() {
@@ -24,7 +24,7 @@ final class Notifier: NSObject, UNUserNotificationCenterDelegate {
         center.delegate = self
         let start = UNNotificationAction(identifier: "start", title: "Start now", options: [.foreground])
         let snooze = UNNotificationAction(identifier: "snooze", title: "Snooze \(Scheduler.snoozeMinutes) min")
-        center.setNotificationCategories([UNNotificationCategory(identifier: "snack", actions: [start, snooze], intentIdentifiers: [])])
+        center.setNotificationCategories([UNNotificationCategory(identifier: "session", actions: [start, snooze], intentIdentifiers: [])])
         center.requestAuthorization(options: [.alert, .sound]) { [weak self] granted, _ in
             DispatchQueue.main.async { self?.allowed = granted }
         }
@@ -42,21 +42,21 @@ final class Notifier: NSObject, UNUserNotificationCenterDelegate {
     func notify(_ slot: Slot, day: String) {
         guard usable else { return }
         let content = UNMutableNotificationContent()
-        content.title = "Snack time: \(slot.snack.title)"
-        content.body = "\(slot.snack.kind.label), about \(slot.snack.minutes) min. Click to start."
+        content.title = "Time for a session: \(slot.session.title)"
+        content.body = "\(slot.session.kind.label), about \(slot.session.minutes) min. Click to start."
         content.sound = .default
-        content.categoryIdentifier = "snack"
+        content.categoryIdentifier = "session"
         content.userInfo = ["slot": slot.index]
         UNUserNotificationCenter.current().add(UNNotificationRequest(identifier: Self.id(slot.index, day), content: content, trigger: nil))
     }
 
-    /// Removes a reminder from Notification Center once its snack is started, done or over.
+    /// Removes a reminder from Notification Center once its session is started, done or over.
     func clear(_ index: Int, day: String) {
         guard available else { return }
         UNUserNotificationCenter.current().removeDeliveredNotifications(withIdentifiers: [Self.id(index, day)])
     }
 
-    private static func id(_ index: Int, _ day: String) -> String { "snack-\(day)-\(index)" }
+    private static func id(_ index: Int, _ day: String) -> String { "session-\(day)-\(index)" }
 
     func userNotificationCenter(_ center: UNUserNotificationCenter, willPresent notification: UNNotification,
                                 withCompletionHandler completionHandler: @escaping (UNNotificationPresentationOptions) -> Void) {

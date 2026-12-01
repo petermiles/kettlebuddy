@@ -28,7 +28,7 @@ struct MenuView: View {
                     .foregroundStyle(streak > 0 ? Color.orange : Color.secondary)
             }
 
-            if !slots.isEmpty { nextSnack(scheduler.nextOpenSlot(now: now), now: now) }
+            if !slots.isEmpty { nextSession(scheduler.nextOpenSlot(now: now), now: now) }
 
             if Program.isTrainingDay(now) {
                 VStack(alignment: .leading, spacing: 4) {
@@ -38,7 +38,7 @@ struct MenuView: View {
                         Button(store.checkIn(for: now) == nil ? "Check in now" : "Update") { updateCheckIn() }
                             .disabled(scheduler.overlayVisible)
                     }
-                    Text(store.checkIn(for: now)?.summary ?? "Not yet. It opens with your first snack.")
+                    Text(store.checkIn(for: now)?.summary ?? "Not yet. It opens with your first session.")
                         .font(.callout).foregroundStyle(.secondary)
                     ForEach(store.plan(for: now).notes, id: \.self) { note in
                         Text("• \(note)").font(.caption).foregroundStyle(.orange)
@@ -49,7 +49,7 @@ struct MenuView: View {
 
             if scheduler.minimized {
                 HStack {
-                    Label("Snack minimized in the Dock.", systemImage: "arrow.down.right.and.arrow.up.left")
+                    Label("Session minimized in the Dock.", systemImage: "arrow.down.right.and.arrow.up.left")
                         .foregroundStyle(.orange)
                     Spacer()
                     Button("Bring it back") { restore() }
@@ -61,7 +61,7 @@ struct MenuView: View {
             }
 
             if slots.isEmpty {
-                Text("Rest day. Snacks run Monday to Friday, 9 to 5.").foregroundStyle(.secondary)
+                Text("Rest day. Sessions run Monday to Friday, 9 to 5.").foregroundStyle(.secondary)
             } else {
                 Text("Today · \(store.doneCount(on: now)) of \(slots.count) done").font(.subheadline.bold())
                 VStack(alignment: .leading, spacing: 5) {
@@ -70,9 +70,9 @@ struct MenuView: View {
                         HStack(spacing: 8) {
                             Image(systemName: icon(record?.status)).foregroundStyle(color(record?.status)).frame(width: 16)
                             Text(slot.timeText).monospacedDigit().frame(width: 70, alignment: .leading).foregroundStyle(.secondary)
-                            Text(slot.snack.title)
+                            Text(slot.session.title)
                             Spacer()
-                            Text(slot.snack.kind.label).font(.caption).foregroundStyle(.secondary)
+                            Text(slot.session.kind.label).font(.caption).foregroundStyle(.secondary)
                         }
                         .font(.callout)
                     }
@@ -81,7 +81,7 @@ struct MenuView: View {
 
             Divider()
             HStack(spacing: 16) {
-                stat("\(week.snacks)", "snacks this week")
+                stat("\(week.sessions)", "sessions this week")
                 stat("\(week.swings)", "swings")
                 stat("\(week.minutes)", "minutes")
             }
@@ -92,7 +92,7 @@ struct MenuView: View {
                     ForEach(Program.workouts) { w in Button(w.title) { startWorkout(w) } }
                 }
                 .fixedSize()
-                Button("Next snack now") { scheduler.startNow() }
+                Button("Next session now") { scheduler.startNow() }
                     .disabled(scheduler.nextOpenSlot() == nil || scheduler.overlayVisible)
                 Spacer()
                 Toggle(isOn: Binding(
@@ -114,19 +114,19 @@ struct MenuView: View {
     }
 
     /// The headline of the menu: what is coming up and how long until it.
-    private func nextSnack(_ slot: Slot?, now: Date) -> some View {
+    private func nextSession(_ slot: Slot?, now: Date) -> some View {
         let cal = Calendar.current
         let minutesNow = cal.component(.hour, from: now) * 60 + cal.component(.minute, from: now)
         let wait = slot.map { $0.minute - minutesNow } ?? 0
         return VStack(alignment: .leading, spacing: 2) {
             if let slot {
-                Text(wait <= 0 ? "Due now: \(slot.snack.title)" : "Next: \(slot.snack.title) at \(slot.timeText)")
+                Text(wait <= 0 ? "Due now: \(slot.session.title)" : "Next: \(slot.session.title) at \(slot.timeText)")
                     .font(.title3.bold())
                 if wait > 0 {
                     Text(Self.relative(minutes: wait)).font(.callout).foregroundStyle(.secondary)
                 }
             } else {
-                Text("No more snacks today").font(.title3.bold())
+                Text("No more sessions today").font(.title3.bold())
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -147,7 +147,7 @@ struct MenuView: View {
         }
     }
 
-    private func icon(_ status: SnackRecord.Status?) -> String {
+    private func icon(_ status: SessionRecord.Status?) -> String {
         switch status {
         case .done: "checkmark.circle.fill"
         case .skipped: "forward.circle.fill"
@@ -156,7 +156,7 @@ struct MenuView: View {
         }
     }
 
-    private func color(_ status: SnackRecord.Status?) -> Color {
+    private func color(_ status: SessionRecord.Status?) -> Color {
         switch status {
         case .done: .green
         case .skipped: .orange

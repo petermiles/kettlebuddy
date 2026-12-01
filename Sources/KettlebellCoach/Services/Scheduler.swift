@@ -1,7 +1,7 @@
 import Foundation
 import Observation
 
-/// Decides when a snack reminder goes out, following your schedule (repeating or exact times) and reminder
+/// Decides when a session reminder goes out, following your schedule (repeating or exact times) and reminder
 /// style (notification, then window; notification only; or window). Reminders wait while the mic or camera is in
 /// use and go out 2 minutes after the call ends. Each reminder goes out once: what happened to it is saved, so
 /// restarting the app never repeats it.
@@ -12,17 +12,17 @@ final class Scheduler {
     static let afterCallDelay: TimeInterval = 120
 
     let store: Store
-    /// Called on the main thread when a snack window should open. The flag is true when you asked for it (menu,
+    /// Called on the main thread when a session window should open. The flag is true when you asked for it (menu,
     /// dashboard, a click on the notification) and false for a reminder, which shouldn't take focus.
     var present: ((Slot, Bool) -> Void)?
-    /// Called when a new reminder replaces a snack that's still minimized.
+    /// Called when a new reminder replaces a session that's still minimized.
     var closeMinimized: (() -> Void)?
     /// Slot index on screen right now (or minimized), so it isn't marked missed while it's open.
     var presentedSlot: Int?
     var overlayVisible: Bool { presentedSlot != nil }
 
     private(set) var waitingForCall = false
-    /// The open snack or check-in is minimized in the Dock.
+    /// The open session or check-in is minimized in the Dock.
     var minimized = false
     private var lastInCall: Date?
     private var timer: Timer?
@@ -88,7 +88,7 @@ final class Scheduler {
             return
         }
         if overlayVisible {
-            // The open snack keeps the floor, unless it's minimized and a newer reminder is due.
+            // The open session keeps the floor, unless it's minimized and a newer reminder is due.
             guard minimized, presentedSlot != slot.index else { return }
             closeMinimized?()
         }
@@ -121,13 +121,13 @@ final class Scheduler {
         }
     }
 
-    /// Opens a snack right away from the menu: the one due now, or the next one today.
+    /// Opens a session right away from the menu: the one due now, or the next one today.
     func startNow(now: Date = Date()) {
         guard !overlayVisible, let slot = nextOpenSlot(now: now) else { return }
         open(slot, now: now)
     }
 
-    /// Opens a specific snack from the dashboard (or a workout started by hand, index -1).
+    /// Opens a specific session from the dashboard (or a workout started by hand, index -1).
     func start(_ slot: Slot) {
         guard !overlayVisible else { return }
         open(slot, now: Date())

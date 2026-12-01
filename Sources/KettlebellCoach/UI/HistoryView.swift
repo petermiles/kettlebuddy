@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// Every logged snack and workout, newest day first, with what it contained. Any scheduled snack can be
+/// Every logged session and workout, newest day first, with what it contained. Any scheduled session can be
 /// done (again) from here: today's in its own slot, an earlier day's as an extra session today.
 struct HistoryTab: View {
     let store: Store
@@ -18,7 +18,7 @@ struct HistoryTab: View {
             }
         }
         let days = Dictionary(grouping: shown, by: \.day).sorted { $0.key > $1.key }
-        // That day's planned snacks, to redo them and to list what older records didn't save.
+        // That day's planned sessions, to redo them and to list what older records didn't save.
         let plans = Dictionary(uniqueKeysWithValues: days.map { day, _ in
             (day, Self.date(day).map { store.plan(for: $0).slots } ?? [])
         })
@@ -34,7 +34,7 @@ struct HistoryTab: View {
                     .pickerStyle(.segmented).labelsHidden().fixedSize()
                 }
                 if days.isEmpty {
-                    Text("Nothing logged yet. Finished, skipped and missed snacks show up here.").foregroundStyle(.secondary)
+                    Text("Nothing logged yet. Finished, skipped and missed sessions show up here.").foregroundStyle(.secondary)
                 }
                 ForEach(days, id: \.key) { day, records in
                     VStack(alignment: .leading, spacing: 8) {
@@ -63,7 +63,7 @@ struct HistoryTab: View {
         if day == Store.dayKey(Date()) {
             startSlot(slot)
         } else {
-            startSlot(.now(slot.snack))
+            startSlot(.now(slot.session))
         }
     }
 
@@ -81,10 +81,10 @@ struct HistoryTab: View {
     }
 }
 
-/// One logged snack: time, title, status, and (expanded) its exercises, rating or skip reason.
+/// One logged session: time, title, status, and (expanded) its exercises, rating or skip reason.
 struct HistoryRow: View {
-    let record: SnackRecord
-    /// The snack as planned for that slot (nil for extra sessions).
+    let record: SessionRecord
+    /// The session as planned for that slot (nil for extra sessions).
     var planned: Slot?
     var redo: (() -> Void)?
     @State private var open = false
@@ -93,7 +93,7 @@ struct HistoryRow: View {
         GroupBox {
             VStack(alignment: .leading, spacing: 6) {
                 HStack(spacing: 12) {
-                    // Scheduled snacks show their slot time; extras show when they were done.
+                    // Scheduled sessions show their slot time; extras show when they were done.
                     Text(record.slot < Store.extraSlotBase
                          ? (planned?.timeText ?? "")
                          : record.at.formatted(date: .omitted, time: .shortened)).monospacedDigit()
@@ -119,7 +119,7 @@ struct HistoryRow: View {
                         .accessibilityLabel(open ? "Hide details" : "Show details")
                 }
                 if open {
-                    if let items = record.items ?? planned?.snack.itemLines, !items.isEmpty {
+                    if let items = record.items ?? planned?.session.itemLines, !items.isEmpty {
                         ForEach(items, id: \.self) { Text($0).padding(.leading, 92) }
                     } else {
                         Text("No exercise details saved for this session.").foregroundStyle(.secondary).padding(.leading, 92)

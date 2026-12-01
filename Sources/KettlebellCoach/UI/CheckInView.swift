@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// Start-of-day check-in: energy and where it hurts. Today's snacks are tailored from it.
+/// Start-of-day check-in: energy and where it hurts. Today's sessions are tailored from it.
 struct CheckInView: View {
     let day: String
     let recent: [CheckIn]
