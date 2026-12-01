@@ -1,4 +1,5 @@
 import AppKit
+import ServiceManagement
 import SwiftUI
 
 final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
@@ -33,6 +34,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
             self?.openDashboard()
         }
         NSApp.setActivationPolicy(.regular) // in the Dock and ⌘-Tab; clicking the Dock icon opens the dashboard
+        registerLoginItem()
         installMainMenu()
         // The SwiftUI App lifecycle builds its own main menu while it finishes launching, which can replace the one
         // set above. Setting it again on the next run-loop turn makes sure ours is the one that stays.
@@ -158,6 +160,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         if w.isMiniaturized { w.deminiaturize(nil) }
         w.makeKeyAndOrderFront(nil)
         NSApp.activate(ignoringOtherApps: true)
+    }
+
+    /// Downloaded copies start at login as a macOS login item (System Settings › General › Login Items).
+    /// `make install` uses a LaunchAgent instead, so this steps aside when that's present.
+    private func registerLoginItem() {
+        let agent = NSHomeDirectory() + "/Library/LaunchAgents/com.petekincaid.kettlebellcoach.plist"
+        guard Bundle.main.bundleURL.pathExtension == "app", !FileManager.default.fileExists(atPath: agent),
+              SMAppService.mainApp.status == .notRegistered else { return }
+        try? SMAppService.mainApp.register()
     }
 
     private func installMainMenu() {

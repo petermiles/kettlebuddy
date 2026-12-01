@@ -8,18 +8,32 @@ AGENT    := $(HOME)/Library/LaunchAgents/$(LABEL).plist
 DEST     := $(HOME)/Applications/$(NAME).app
 UID      := $(shell id -u)
 
-.PHONY: build app install uninstall run snack
+.PHONY: build app install uninstall run snack dmg
+
+# `make dmg ARCHFLAGS="--arch arm64 --arch x86_64" VERSION=1.2.0` builds a universal download.
+ARCHFLAGS ?=
+VERSION   ?= 1.0
+BIN = $(shell swift build -c release $(ARCHFLAGS) --show-bin-path)
 
 build:
-	swift build -c release
+	swift build -c release $(ARCHFLAGS)
 
 app: build
 	rm -rf $(BUNDLE)
 	mkdir -p $(BUNDLE)/Contents/MacOS $(BUNDLE)/Contents/Resources
 	cp support/AppIcon.icns $(BUNDLE)/Contents/Resources/AppIcon.icns
-	cp .build/release/$(APP) $(BUNDLE)/Contents/MacOS/$(APP)
+	cp $(BIN)/$(APP) $(BUNDLE)/Contents/MacOS/$(APP)
 	cp support/Info.plist $(BUNDLE)/Contents/Info.plist
+	plutil -replace CFBundleShortVersionString -string $(VERSION) $(BUNDLE)/Contents/Info.plist
 	codesign --force --sign - $(BUNDLE)
+
+# Drag-to-Applications disk image in build/.
+dmg: app
+	rm -rf build/dmg build/$(NAME)-$(VERSION).dmg
+	mkdir -p build/dmg
+	cp -R $(BUNDLE) "build/dmg/Kettlebell Buddy.app"
+	ln -s /Applications build/dmg/Applications
+	hdiutil create -volname "Kettlebell Buddy" -srcfolder build/dmg -ov -format UDZO build/$(NAME)-$(VERSION).dmg
 
 install: app
 	-launchctl bootout gui/$(UID)/$(LABEL) 2>/dev/null

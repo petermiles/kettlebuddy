@@ -1,0 +1,37 @@
+name: Release
+
+# Push a tag like v1.2.0 to build a universal (Apple silicon + Intel) .dmg and attach it to a GitHub Release.
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  dmg:
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build the .dmg
+        run: |
+          VERSION="${GITHUB_REF_NAME#v}"
+          [ "$GITHUB_REF_TYPE" = tag ] || VERSION="0.0.0-dev"
+          make dmg ARCHFLAGS="--arch arm64 --arch x86_64" VERSION="$VERSION"
+          echo "DMG=build/KettlebellBuddy-$VERSION.dmg" >> "$GITHUB_ENV"
+      - name: Check it's universal
+        run: lipo -archs build/KettlebellBuddy.app/Contents/MacOS/KettlebellCoach
+      - name: Attach to the release
+        if: github.ref_type == 'tag'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1 || gh release create "$GITHUB_REF_NAME" --title "Kettlebell Buddy ${GITHUB_REF_NAME#v}" --generate-notes
+          gh release upload "$GITHUB_REF_NAME" "$DMG" --clobber
+      - name: Keep the build (manual runs)
+        if: github.ref_type != 'tag'
+        uses: actions/upload-artifact@v4
+        with:
+          name: dmg
+          path: ${{ env.DMG }}
