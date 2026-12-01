@@ -12,7 +12,10 @@ struct SessionRecord: Codable, Identifiable {
     let kind: SessionKind
     let status: Status
     var reason: String?
+    /// One rating for the whole session, from logs written before moves were rated one by one.
     var rating: ExerciseProgress.Rating?
+    /// How each move felt and what changes next time, in session order.
+    var feedback: [MoveFeedback]?
     var swingReps = 0
     var minutes = 0
     /// What the session contained, e.g. "Kettlebell deadlift · 2 × 6 reps @ 17.9 lb". Optional for older logs.
@@ -21,9 +24,11 @@ struct SessionRecord: Codable, Identifiable {
 
     // Logs store the session id under its original name.
     private enum CodingKeys: String, CodingKey {
-        case day, slot, title, kind, status, reason, rating, swingReps, minutes, items, at
+        case day, slot, title, kind, status, reason, rating, feedback, swingReps, minutes, items, at
         case sessionID = "snackID"
     }
+
+    var feltTooHard: Bool { rating == .tooHard || feedback?.contains { $0.rating == .tooHard } == true }
 }
 
 private struct StoreFile: Codable {
@@ -137,7 +142,6 @@ final class Store {
         var p = progress[exerciseID] ?? ExerciseProgress(for: Library.exercise(exerciseID))
         p.weightIndex = min(max(weightIndex, 0), Kettlebell.maxIndex)
         p.reps = max(reps, 1)
-        p.easyStreak = 0
         progress[exerciseID] = p
         progressHistory.append(ProgressEntry(date: Date(), exerciseID: exerciseID, weightIndex: p.weightIndex, reps: p.reps))
         save()
@@ -214,7 +218,8 @@ final class Store {
     /// Otherwise a slot that's already logged (a redo) or a negative index (a workout started by hand)
     /// is stored as an extra session on its own index, so the schedule's record stays as it was.
     /// `usedWeights` (exercise id → dial index) replaces the planned weight where you used a different one.
-    func log(_ status: SessionRecord.Status, slot: Slot, on date: Date, reason: String? = nil, rating: ExerciseProgress.Rating? = nil,
+    /// `feedback` moves each rated move's progression up or down from there.
+    func log(_ status: SessionRecord.Status, slot: Slot, on date: Date, reason: String? = nil, feedback: [MoveFeedback] = [],
              usedWeights: [String: Int] = [:]) {
         let day = Self.dayKey(date)
         var session = slot.session
@@ -232,20 +237,23 @@ final class Store {
         }
         records.append(SessionRecord(
             day: day, slot: index, sessionID: session.id, title: session.title, kind: session.kind,
-            status: status, reason: reason, rating: rating,
+            status: status, reason: reason, feedback: feedback.isEmpty ? nil : feedback,
             swingReps: status == .done ? session.swingReps : 0,
             minutes: status == .done ? session.minutes : 0,
             items: session.itemLines,
             at: Date()
         ))
-        if let rating, status == .done {
-            for item in session.items where item.exercise.kind == .bell {
+        if status == .done {
+            for item in session.items where item.exercise.kind != .mobility {
+                let note = feedback.first { $0.exerciseID == item.exerciseID }
+                let used = usedWeights[item.exerciseID]
+                guard note != nil || used != nil else { continue }
                 let old = progress[item.exerciseID] ?? ExerciseProgress(for: item.exercise)
                 var p = old
-                // Rate against what you actually lifted: a changed weight becomes the new starting point.
-                if let w = usedWeights[item.exerciseID], w != p.weightIndex { p.weightIndex = w; p.easyStreak = 0 }
-                p.apply(rating, exercise: item.exercise)
-                if (p.weightIndex, p.reps) != (old.weightIndex, old.reps) {
+                // Adjust from what you actually lifted: a changed weight becomes the new starting point.
+                if let used { p.weightIndex = used }
+                if let note { p.apply(note, exercise: item.exercise) }
+                if p != old {
                     progressHistory.append(ProgressEntry(date: Date(), exerciseID: item.exerciseID, weightIndex: p.weightIndex, reps: p.reps))
                 }
                 progress[item.exerciseID] = p

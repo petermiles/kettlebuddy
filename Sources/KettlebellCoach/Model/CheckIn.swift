@@ -117,7 +117,7 @@ enum Tailor {
             notes.append("Leg mobility today targets your \(sore.prefix(3).map { $0.label.lowercased() }.joined(separator: ", ")).")
         }
 
-        let hardYesterday = yesterday.filter { $0.rating == .tooHard }.count >= 2
+        let hardYesterday = yesterday.filter(\.feltTooHard).count >= 2
         let trimSet = checkIn.energy == .low || hardYesterday
         if checkIn.energy == .low { notes.append("Low energy: one fewer set in each strength session.") }
         if hardYesterday { notes.append("Yesterday felt too hard twice: one fewer set today.") }

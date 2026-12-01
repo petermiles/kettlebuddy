@@ -197,6 +197,9 @@ private struct TodayTab: View {
                                 if let rating = record?.rating {
                                     Text("Felt: \(rating.label)").foregroundStyle(.secondary).padding(.leading, 92)
                                 }
+                                ForEach(record?.feedback ?? [], id: \.exerciseID) { f in
+                                    Text(f.summary).foregroundStyle(.secondary).padding(.leading, 92)
+                                }
                             }
                         }
                     }

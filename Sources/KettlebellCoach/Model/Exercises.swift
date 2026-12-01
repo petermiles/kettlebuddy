@@ -59,7 +59,7 @@ struct Exercise: Identifiable {
     let motion: Motion
     /// Starting weight for bell exercises, as a Yes4All dial index (7.8-40 lb); `Kettlebell.startIndex` maps it to your bells.
     var startWeight: Int = 0
-    /// Rep range used by progression: reps climb by `repStep` to the top, then the weight goes up a dial step.
+    /// Rep range: new moves start at the bottom. Feedback after a session moves reps (or seconds) by `repStep`.
     var repRange: ClosedRange<Int> = 5...10
     var repStep = 1
     /// Library grouping and the role this move can fill in a session.

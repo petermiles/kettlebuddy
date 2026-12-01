@@ -320,11 +320,10 @@ enum Program {
     }
 }
 
-/// Per-exercise progression: reps climb through the rep range, then the bell goes up one dial step.
+/// Per-exercise progression: the weight and reps (or seconds) the next session asks for. Feedback after each session moves it.
 struct ExerciseProgress: Codable, Equatable {
     var weightIndex: Int
     var reps: Int
-    var easyStreak = 0
 
     init(for exercise: Exercise) {
         weightIndex = Kettlebell.startIndex(exercise.startWeight)
@@ -343,29 +342,41 @@ struct ExerciseProgress: Codable, Equatable {
         }
     }
 
-    /// Two "too easy" ratings in a row add reps (or a dial step at the top of the range). "Too hard" backs off at once.
-    mutating func apply(_ rating: Rating, exercise e: Exercise) {
-        switch rating {
-        case .right:
-            easyStreak = 0
-        case .tooEasy:
-            easyStreak += 1
-            guard easyStreak >= 2 else { return }
-            easyStreak = 0
-            if reps + e.repStep <= e.repRange.upperBound {
-                reps += e.repStep
-            } else if e.kind == .bell, weightIndex < Kettlebell.maxIndex {
-                weightIndex += 1
-                reps = e.repRange.lowerBound
-            }
-        case .tooHard:
-            easyStreak = 0
-            if reps - e.repStep >= e.repRange.lowerBound {
-                reps -= e.repStep
-            } else if e.kind == .bell, weightIndex > 0 {
-                weightIndex -= 1
-                reps = e.repRange.upperBound
-            }
+    /// Too easy steps up, too hard steps down: one bell step, the move's rep (or seconds) step, or both. About right keeps it.
+    mutating func apply(_ feedback: MoveFeedback, exercise e: Exercise) {
+        guard let change = feedback.change, feedback.rating != .right else { return }
+        let step = feedback.rating == .tooEasy ? 1 : -1
+        if change != .reps, e.kind == .bell { weightIndex = min(max(weightIndex + step, 0), Kettlebell.maxIndex) }
+        if change != .weight { reps = max(reps + step * e.repStep, 1) }
+    }
+}
+
+/// How one move in a finished session felt, and what to change for next time.
+struct MoveFeedback: Codable, Equatable {
+    enum Change: String, Codable, CaseIterable { case weight, reps, both }
+
+    let exerciseID: String
+    var rating: ExerciseProgress.Rating
+    /// What goes up (too easy) or down (too hard). Nil when it felt about right.
+    var change: Change?
+
+    /// e.g. "More weight" / "Fewer reps" / "Longer": the label for one change on a move.
+    static func label(_ change: Change, up: Bool, timed: Bool) -> String {
+        switch change {
+        case .weight: up ? "More weight" : "Less weight"
+        case .reps: timed ? (up ? "Longer" : "Shorter") : (up ? "More reps" : "Fewer reps")
+        case .both: "Both"
         }
+    }
+
+    /// e.g. "One-arm row (hand on desk): Too easy, next time more weight and more reps".
+    var summary: String {
+        let e = Library.exercise(exerciseID)
+        guard let change, rating != .right else { return "\(e.name): \(rating.label)" }
+        let up = rating == .tooEasy
+        let what = change == .both
+            ? "\(Self.label(.weight, up: up, timed: e.timed)) and \(Self.label(.reps, up: up, timed: e.timed).lowercased())"
+            : Self.label(change, up: up, timed: e.timed)
+        return "\(e.name): \(rating.label), next time \(what.lowercased())"
     }
 }

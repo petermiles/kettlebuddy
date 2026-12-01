@@ -9,8 +9,9 @@ struct SessionStep {
 }
 
 enum SessionOutcome {
-    /// Finished. `weights` holds the dial setting actually used where it differs from the plan (exercise id → dial index).
-    case done(ExerciseProgress.Rating?, weights: [String: Int])
+    /// Finished. `feedback` holds each rated move in session order; `weights` the dial setting actually used where it
+    /// differs from the plan (exercise id → dial index).
+    case done([MoveFeedback], weights: [String: Int])
     case skipped(String)
     case snoozed
 }
@@ -18,7 +19,7 @@ enum SessionOutcome {
 /// Secondary text that stays readable on the dark background from across the room.
 private let softText = Color.white.opacity(0.75)
 
-/// The full-screen flow: prompt → guided sets with rest timers → summary and effort rating.
+/// The full-screen flow: prompt → guided sets with rest timers → summary and a rating for each move.
 struct SessionFlowView: View {
     let slot: Slot
     /// Why today's plan was adjusted (check-in, recent days).
@@ -46,6 +47,8 @@ struct SessionFlowView: View {
     @State private var now = Date()
     /// Bell weights you changed on the finish screen (exercise id → dial index), e.g. kept last round's plates.
     @State private var usedWeights: [String: Int] = [:]
+    /// How each move felt on the finish screen (exercise id → feedback). Unrated moves stay as they were.
+    @State private var feedback: [String: MoveFeedback] = [:]
     @FocusState private var reasonFocused: Bool
 
     private let ticker = Timer.publish(every: 0.25, on: .main, in: .common).autoconnect()
@@ -70,8 +73,6 @@ struct SessionFlowView: View {
     }
 
     private var firstWeight: Int? { session.items.compactMap(\.weightIndex).first }
-
-    private var hasBellItems: Bool { session.items.contains { $0.weightIndex != nil } }
 
     private var kindTitle: String {
         switch session.kind {
@@ -609,35 +610,15 @@ struct SessionFlowView: View {
                 statCard("\(elapsedMinutes)", elapsedMinutes == 1 ? "minute" : "minutes")
             }
 
-            if hasBellItems {
-                weightsUsed
-                VStack(spacing: 16) {
-                    Text("How did the bell work feel?")
-                        .font(.system(size: 26, weight: .semibold))
-                    HStack(spacing: 16) {
-                        ForEach(ExerciseProgress.Rating.allCases, id: \.self) { r in
-                            Button { finish(.done(r, weights: changedWeights)) } label: {
-                                Text(r.label).font(.system(size: 24, weight: .bold)).frame(width: 220, height: 60)
-                            }
-                            .buttonStyle(.bordered)
-                        }
-                    }
-                    .controlSize(.large)
-                    Text("This tunes your reps and weight. Too easy twice in a row adds reps, then weight. Too hard backs off right away.")
-                        .font(.system(size: 18))
-                        .foregroundStyle(softText)
-                        .multilineTextAlignment(.center)
-                        .frame(maxWidth: 760)
-                }
-            } else {
-                Button { finish(.done(nil, weights: [:])) } label: {
-                    Text("Done").font(.system(size: 24, weight: .bold)).frame(width: 240, height: 60)
-                }
-                .buttonStyle(.borderedProminent)
-                .tint(.orange)
-                .controlSize(.large)
-                .keyboardShortcut(.defaultAction)
+            if !ratedItems.isEmpty { moveFeedback }
+
+            Button { finish(.done(ratedItems.compactMap { feedback[$0.exerciseID] }, weights: changedWeights)) } label: {
+                Text("Done").font(.system(size: 24, weight: .bold)).frame(width: 240, height: 60)
             }
+            .buttonStyle(.borderedProminent)
+            .tint(.orange)
+            .controlSize(.large)
+            .keyboardShortcut(.defaultAction)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
@@ -646,35 +627,98 @@ struct SessionFlowView: View {
         usedWeights.filter { id, w in session.items.first { $0.exerciseID == id }?.weightIndex != w }
     }
 
-    /// One row per bell move: the weight it asked for, changeable to what you actually used.
-    private var weightsUsed: some View {
-        VStack(spacing: 10) {
-            Text("Weight you used").font(.system(size: 22, weight: .semibold))
-            ForEach(session.items.filter { $0.weightIndex != nil }) { item in
-                let planned = item.weightIndex ?? 0
-                HStack(spacing: 16) {
-                    Text(item.exercise.name).font(.system(size: 20))
-                        .frame(width: 320, alignment: .trailing)
-                    Picker("Weight for \(item.exercise.name)", selection: Binding(
-                        get: { usedWeights[item.exerciseID] ?? planned },
-                        set: { usedWeights[item.exerciseID] = $0 }
-                    )) {
-                        ForEach(0...Kettlebell.maxIndex, id: \.self) { i in
-                            Text(Kettlebell.label(i) + (i == planned ? " (planned)" : "")).tag(i)
+    /// Moves you rate at the end: everything but stretches and mobility drills.
+    private var ratedItems: [SessionItem] { session.items.filter { $0.exercise.kind != .mobility } }
+
+    /// One row per move: the weight you used, how it felt, and (too easy or too hard) what changes next time.
+    private var moveFeedback: some View {
+        VStack(spacing: 14) {
+            Text("How did each move feel?").font(.system(size: 26, weight: .semibold))
+            Grid(alignment: .leading, horizontalSpacing: 16, verticalSpacing: 14) {
+                GridRow {
+                    Text("Move")
+                    Text("Weight you used")
+                    Text("How it felt")
+                    Text("Next time")
+                }
+                .font(.system(size: 16, weight: .semibold))
+                .foregroundStyle(softText)
+                ForEach(ratedItems) { item in
+                    GridRow {
+                        Text(item.exercise.name).font(.system(size: 20)).frame(width: 280, alignment: .leading)
+                        weightPicker(item)
+                        HStack(spacing: 8) {
+                            ForEach(ExerciseProgress.Rating.allCases, id: \.self) { r in
+                                choice(r.label, selected: feedback[item.exerciseID]?.rating == r) { setRating(item, r) }
+                            }
                         }
+                        nextTime(item)
                     }
-                    .labelsHidden()
-                    .pickerStyle(.menu)
-                    .frame(width: 200)
-                    .controlSize(.large)
                 }
             }
-            Text("Used a different weight, like the one from last time? Change it here so your log and progression stay right.")
+            Text("Too easy or too hard? Pick what changes next time: the weight, the reps or both. Moves you don't rate stay the same. Used a different weight? Set it so your log and progression stay right.")
                 .font(.system(size: 16))
                 .foregroundStyle(softText)
                 .multilineTextAlignment(.center)
-                .frame(maxWidth: 700)
+                .frame(maxWidth: 900)
         }
+    }
+
+    @ViewBuilder
+    private func weightPicker(_ item: SessionItem) -> some View {
+        if let planned = item.weightIndex {
+            Picker("Weight for \(item.exercise.name)", selection: Binding(
+                get: { usedWeights[item.exerciseID] ?? planned },
+                set: { usedWeights[item.exerciseID] = $0 }
+            )) {
+                ForEach(0...Kettlebell.maxIndex, id: \.self) { i in
+                    Text(Kettlebell.label(i) + (i == planned ? " (planned)" : "")).tag(i)
+                }
+            }
+            .labelsHidden()
+            .pickerStyle(.menu)
+            .frame(width: 190)
+            .controlSize(.large)
+        } else {
+            Text("Bodyweight").font(.system(size: 18)).foregroundStyle(softText).frame(width: 190, alignment: .leading)
+        }
+    }
+
+    /// Too easy or too hard: more/less weight, reps (or time) or both. A move without a bell only changes its reps.
+    @ViewBuilder
+    private func nextTime(_ item: SessionItem) -> some View {
+        let id = item.exerciseID
+        let timed = item.seconds != nil
+        if let f = feedback[id], f.rating != .right {
+            let up = f.rating == .tooEasy
+            if item.weightIndex != nil {
+                HStack(spacing: 8) {
+                    ForEach(MoveFeedback.Change.allCases, id: \.self) { c in
+                        choice(MoveFeedback.label(c, up: up, timed: timed), selected: f.change == c) { feedback[id]?.change = c }
+                    }
+                }
+            } else {
+                Text(MoveFeedback.label(.reps, up: up, timed: timed)).font(.system(size: 18)).frame(width: 368, alignment: .leading)
+            }
+        } else {
+            Text(feedback[id] == nil ? "" : "Same").font(.system(size: 18)).foregroundStyle(softText).frame(width: 368, alignment: .leading)
+        }
+    }
+
+    /// Picks a rating; tapping the selected one clears it. Too easy or too hard starts on changing the reps.
+    private func setRating(_ item: SessionItem, _ r: ExerciseProgress.Rating) {
+        let id = item.exerciseID
+        if feedback[id]?.rating == r { feedback[id] = nil; return }
+        feedback[id] = MoveFeedback(exerciseID: id, rating: r, change: r == .right ? nil : (feedback[id]?.change ?? .reps))
+    }
+
+    private func choice(_ label: String, selected: Bool, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Text(label).font(.system(size: 18, weight: .semibold)).foregroundStyle(.white).frame(width: 112, height: 40)
+        }
+        .buttonStyle(.borderedProminent)
+        .tint(selected ? .orange : .white.opacity(0.14))
+        .accessibilityAddTraits(selected ? .isSelected : [])
     }
 
     private func statCard(_ value: String, _ label: String) -> some View {

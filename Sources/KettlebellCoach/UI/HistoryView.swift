@@ -125,6 +125,7 @@ struct HistoryRow: View {
                         Text("No exercise details saved for this session.").foregroundStyle(.secondary).padding(.leading, 92)
                     }
                     if let r = record.rating { Text("Felt: \(r.label)").foregroundStyle(.secondary).padding(.leading, 92) }
+                    ForEach(record.feedback ?? [], id: \.exerciseID) { Text($0.summary).foregroundStyle(.secondary).padding(.leading, 92) }
                     if let reason = record.reason { Text("Reason: \(reason)").foregroundStyle(.secondary).padding(.leading, 92) }
                 }
             }
