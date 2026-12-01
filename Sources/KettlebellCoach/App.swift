@@ -130,7 +130,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
             guard let self else { return }
             if slot.index >= 0 { Notifier.shared.clear(slot.index, day: Store.dayKey(now)) }
             switch outcome {
-            case .done(let feedback, let weights): store.log(.done, slot: slot, on: Date(), feedback: feedback, usedWeights: weights)
+            case .done(let feedback, let weights, let added):
+                store.log(.done, slot: slot, on: Date(), feedback: feedback, usedWeights: weights, extraItems: added)
             case .skipped(let reason): store.log(.skipped, slot: slot, on: Date(), reason: reason)
             case .snoozed: scheduler.snooze(slot)
             }

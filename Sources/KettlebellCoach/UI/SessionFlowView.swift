@@ -10,8 +10,8 @@ struct SessionStep {
 
 enum SessionOutcome {
     /// Finished. `feedback` holds each rated move in session order; `weights` the dial setting actually used where it
-    /// differs from the plan (exercise id → dial index).
-    case done([MoveFeedback], weights: [String: Int])
+    /// differs from the plan (exercise id → dial index); `added` the moves you tacked on at the end.
+    case done([MoveFeedback], weights: [String: Int], added: [SessionItem])
     case skipped(String)
     case snoozed
 }
@@ -49,6 +49,8 @@ struct SessionFlowView: View {
     @State private var usedWeights: [String: Int] = [:]
     /// How each move felt on the finish screen (exercise id → feedback). Unrated moves stay as they were.
     @State private var feedback: [String: MoveFeedback] = [:]
+    /// Moves added on the finish screen, done after the planned ones.
+    @State private var extraItems: [SessionItem] = []
     @FocusState private var reasonFocused: Bool
 
     private let ticker = Timer.publish(every: 0.25, on: .main, in: .common).autoconnect()
@@ -62,7 +64,11 @@ struct SessionFlowView: View {
     private static let getReadySeconds = 3.0
     private static let cueSeconds = 6.0
 
-    private var session: Session { slot.session }
+    private var session: Session {
+        var s = slot.session
+        s.items += extraItems
+        return s
+    }
 
     private var steps: [SessionStep] {
         session.items.enumerated().flatMap { i, item in
@@ -598,7 +604,7 @@ struct SessionFlowView: View {
 
     private var rate: some View {
         let s = summary
-        return VStack(spacing: 30) {
+        return VStack(spacing: 24) {
             Text("Nice work.").font(.system(size: 72, weight: .bold))
             Text("\(session.title) is done.").font(.system(size: 24)).foregroundStyle(softText)
 
@@ -612,7 +618,11 @@ struct SessionFlowView: View {
 
             if !ratedItems.isEmpty { moveFeedback }
 
-            Button { finish(.done(ratedItems.compactMap { feedback[$0.exerciseID] }, weights: changedWeights)) } label: {
+            addAnother
+
+            Button {
+                finish(.done(ratedItems.compactMap { feedback[$0.exerciseID] }, weights: changedWeights, added: extraItems))
+            } label: {
                 Text("Done").font(.system(size: 24, weight: .bold)).frame(width: 240, height: 60)
             }
             .buttonStyle(.borderedProminent)
@@ -625,6 +635,61 @@ struct SessionFlowView: View {
 
     private var changedWeights: [String: Int] {
         usedWeights.filter { id, w in session.items.first { $0.exerciseID == id }?.weightIndex != w }
+    }
+
+    /// One more move that works what this session didn't, from the ones you know, at your progression amount.
+    private var suggestion: SessionItem? { Store.current?.suggestedExtra(after: session) }
+
+    /// Moves you can add by hand: the library minus the ones you switched off and the ones already in this session.
+    private var addable: [(ExerciseCategory, [Exercise])] {
+        let inSession = Set(session.items.map(\.exerciseID))
+        let moves = Library.all.filter { !inSession.contains($0.id) && !Program.settings.excluded.contains($0.id) }
+        return ExerciseCategory.allCases.compactMap { c in
+            let list = moves.filter { $0.category == c }.sorted { $0.name < $1.name }
+            return list.isEmpty ? nil : (c, list)
+        }
+    }
+
+    /// "Want one more?": the suggested move, or any other from the library. It runs as guided sets, then you're back here.
+    private var addAnother: some View {
+        HStack(spacing: 14) {
+            Text("Want one more?").font(.system(size: 20, weight: .semibold))
+            if let item = suggestion {
+                Button { addExtra(item) } label: {
+                    Text("Add \(item.exercise.name) · \(item.amountText)" + (item.weightIndex.map { " @ \(Kettlebell.label($0))" } ?? ""))
+                        .font(.system(size: 18, weight: .semibold))
+                        .foregroundStyle(.white)
+                        .padding(.horizontal, 10)
+                        .frame(height: 40)
+                }
+                .buttonStyle(.borderedProminent)
+                .tint(.white.opacity(0.14))
+            }
+            Menu {
+                ForEach(addable, id: \.0) { category, moves in
+                    Section(category.rawValue) {
+                        ForEach(moves) { e in
+                            Button(e.name) { addExtra(Program.extraItem(e, progress: Store.current?.progress ?? [:])) }
+                        }
+                    }
+                }
+            } label: {
+                Text(suggestion == nil ? "Pick an exercise" : "Pick another").font(.system(size: 18))
+            }
+            .menuStyle(.button)
+            .fixedSize()
+            .controlSize(.large)
+        }
+    }
+
+    /// Appends a move and runs its sets now; finishing them comes back to this screen with your ratings kept.
+    private func addExtra(_ item: SessionItem) {
+        let first = steps.count
+        extraItems.append(item)
+        stage = .active
+        stepIndex = first
+        endedAt = nil
+        enterStep()
     }
 
     /// Moves you rate at the end: everything but stretches and mobility drills.

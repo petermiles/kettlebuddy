@@ -118,6 +118,26 @@ enum Program {
         Library.all.filter { $0.kind != .mobility && $0.introWeek <= week && !settings.excluded.contains($0.id) }
     }
 
+    /// One more move for the end of a session: one you already know that works what the session didn't
+    /// (a category it didn't touch, then the fewest shared main muscles), at your progression amount.
+    /// Falls back to any unlocked move while you know too few.
+    static func extra(after session: Session, week: Int, introduced: Set<String>, progress: [String: ExerciseProgress]) -> SessionItem? {
+        let done = session.items.map(\.exercise)
+        let categories = Set(done.map(\.category))
+        let muscles = Set(done.flatMap(\.primary))
+        let pool = unlocked(week: week).filter { e in !done.contains { $0.id == e.id } }
+        let known = pool.filter { introduced.contains($0.id) }
+        func rank(_ e: Exercise) -> (Int, Int, Int, String) {
+            (categories.contains(e.category) ? 1 : 0, Set(e.primary).intersection(muscles).count, e.level.rawValue, e.id)
+        }
+        return (known.isEmpty ? pool : known).min { rank($0) < rank($1) }.map { extraItem($0, progress: progress) }
+    }
+
+    /// A move added by hand at the end of a session: two sets (one for mobility) at your progression amount.
+    static func extraItem(_ e: Exercise, progress: [String: ExerciseProgress]) -> SessionItem {
+        item(e, sets: e.kind == .mobility ? 1 : 2, progress: progress, perSide: e.perSide, seconds: e.timed)
+    }
+
     /// Keeps the program growing:
     /// - The first skill session of the day teaches one new unlocked move you haven't done yet (light, few reps).
     /// - Each strength session gets one extra move from the ones you already know, rotating daily by role.

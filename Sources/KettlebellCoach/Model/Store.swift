@@ -185,6 +185,12 @@ final class Store {
         return Set(Library.all.filter { names.contains($0.name) }.map(\.id))
     }
 
+    /// The move "Want one more?" offers at the end of `session`.
+    func suggestedExtra(after session: Session, on date: Date = Date()) -> SessionItem? {
+        Program.extra(after: session, week: Program.programWeek(start: startDate, on: date),
+                      introduced: introducedExercises, progress: progress)
+    }
+
     /// Inserts a workout, or replaces the one with the same id.
     func saveCustomWorkout(_ workout: CustomWorkout) {
         if let i = customWorkouts.firstIndex(where: { $0.id == workout.id }) {
@@ -218,11 +224,12 @@ final class Store {
     /// Otherwise a slot that's already logged (a redo) or a negative index (a workout started by hand)
     /// is stored as an extra session on its own index, so the schedule's record stays as it was.
     /// `usedWeights` (exercise id → dial index) replaces the planned weight where you used a different one.
-    /// `feedback` moves each rated move's progression up or down from there.
+    /// `feedback` moves each rated move's progression up or down from there. `extraItems` are moves added at the end.
     func log(_ status: SessionRecord.Status, slot: Slot, on date: Date, reason: String? = nil, feedback: [MoveFeedback] = [],
-             usedWeights: [String: Int] = [:]) {
+             usedWeights: [String: Int] = [:], extraItems: [SessionItem] = []) {
         let day = Self.dayKey(date)
         var session = slot.session
+        session.items += extraItems
         for i in session.items.indices {
             if let w = usedWeights[session.items[i].exerciseID] { session.items[i].weightIndex = w }
         }

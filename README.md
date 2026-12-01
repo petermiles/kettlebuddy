@@ -20,7 +20,7 @@ On the schedule you set (every hour from 9 to 5 on weekdays by default, or any i
 ## Features
 
 - **Your schedule:** pick the days, then either a repeating reminder (every 30 min to 3 h between a start and end time) or a list of exact times. A restart never repeats a reminder you've already had.
-- **Guided sessions:** set and rep counts readable from across the room, spoken cues, automatic countdowns, rest timers and, at the end, a "how did that feel" rating for each move.
+- **Guided sessions:** set and rep counts readable from across the room, spoken cues, automatic countdowns, rest timers and, at the end, a "how did that feel" rating for each move. Want one more? The finish screen suggests a move that works what the session didn't, or you pick any from the library, and it runs as guided sets too.
 - **Teaching:** each of the 55 moves has a 3D mannequin animation you can rotate and slow down, a short real-person video, step-by-step cues, common mistakes, safety notes and a muscle map. About half also have start and end photos.
 - **Morning check-in:** tap where it hurts on a front/back body map. The day's plan adapts: lighter weights, swapped moves, or mobility only.
 - **Progression:** a phased beginner program (fundamentals first, swings from week 3). Rate a move "Too easy" and pick more weight, more reps or both for next time; "Too hard" backs off the same way.
