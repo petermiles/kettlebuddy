@@ -171,7 +171,7 @@ struct WorkoutBuilder: View {
 
     private func weightBinding(_ item: Binding<CustomItem>, _ e: Exercise) -> Binding<Int> {
         Binding(
-            get: { item.wrappedValue.weightIndex ?? e.startWeight },
+            get: { item.wrappedValue.weightIndex ?? Kettlebell.startIndex(e.startWeight) },
             set: { item.wrappedValue.weightIndex = $0 }
         )
     }

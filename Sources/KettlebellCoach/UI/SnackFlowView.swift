@@ -352,7 +352,7 @@ struct SnackFlowView: View {
                     .fixedSize(horizontal: false, vertical: true)
 
                 if let w = dialChange(at: stepIndex) {
-                    dialBanner(w, headline: "Change the dial to \(Kettlebell.label(w))")
+                    dialBanner(w, headline: Kettlebell.setUpText(w))
                 }
 
                 if let cue = currentCue(exercise) {
@@ -414,7 +414,7 @@ struct SnackFlowView: View {
                     .buttonStyle(.bordered)
                 }
             }
-            Text(phase == .dial ? "Space = dial is set" : "Space = done · P = pause")
+            Text(phase == .dial ? (Kettlebell.isAdjustable ? "Space = dial is set" : "Space = bell is ready") : "Space = done · P = pause")
                 .font(.system(size: 17))
                 .foregroundStyle(softText)
             Button("Stop early…") { openSkip() }
@@ -427,7 +427,7 @@ struct SnackFlowView: View {
 
     private var primaryTitle: String {
         switch phase {
-        case .dial: "Dial is set"
+        case .dial: Kettlebell.isAdjustable ? "Dial is set" : "Bell is ready"
         case .getReady: "Start now"
         case .work, .rest: "Set done"
         }
@@ -457,7 +457,7 @@ struct SnackFlowView: View {
                 }
 
                 if let w = dialChange(at: stepIndex + 1) {
-                    dialBanner(w, headline: "Next: change the dial to \(Kettlebell.label(w))")
+                    dialBanner(w, headline: Kettlebell.setUpText(w, next: true))
                 }
 
                 Button(action: endRest) {
@@ -481,7 +481,7 @@ struct SnackFlowView: View {
 
     private func dialBanner(_ weightIndex: Int, headline: String) -> some View {
         HStack(alignment: .center, spacing: 16) {
-            Label(headline, systemImage: "slider.horizontal.3")
+            Label(headline, systemImage: Kettlebell.isAdjustable ? "slider.horizontal.3" : "hand.raised.fill")
                 .font(.system(size: 24, weight: .bold))
                 .fixedSize(horizontal: false, vertical: true)
                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -604,7 +604,7 @@ struct SnackFlowView: View {
             HStack(spacing: 18) {
                 statCard("\(s.sets)", s.sets == 1 ? "set" : "sets")
                 if s.reps > 0 { statCard("\(s.reps)", "reps") }
-                if s.pounds > 0 { statCard(Int(s.pounds.rounded()).formatted(), "lb moved") }
+                if s.pounds > 0 { statCard(Int(s.pounds.rounded()).formatted(), "\(Kettlebell.unit.rawValue) moved") }
                 if s.heldSeconds > 0 { statCard("\(s.heldSeconds)", "seconds held") }
                 statCard("\(elapsedMinutes)", elapsedMinutes == 1 ? "minute" : "minutes")
             }
@@ -724,7 +724,7 @@ struct SnackFlowView: View {
         let side = step.side.map { ", \($0)" } ?? ""
         let dial = dialChange(at: stepIndex)
         var parts: [String] = []
-        if let dial { parts.append("Change the dial to \(Kettlebell.label(dial))") }
+        if let dial { parts.append(Kettlebell.setUpText(dial)) }
         if isIntro(step) {
             parts.append("\(exercise.name). \(amount)\(side)")
             if item.seconds == nil, let cue = exercise.cues.first { parts.append(cue) }

@@ -11,6 +11,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
     func applicationDidFinishLaunching(_ notification: Notification) {
         // Tooling: `--render <id,id|all> <folder>` writes a pose contact sheet per exercise and quits.
         let args = CommandLine.arguments
+        // Debug: `--bells kg:8,12,16` switches to those separate bells, like picking them in settings. This saves
+        // (and remaps stored weights), so back up log.json first.
+        if let i = args.firstIndex(of: "--bells"), i + 1 < args.count {
+            let parts = args[i + 1].split(separator: ":")
+            if parts.count == 2, let unit = Equipment.Unit(rawValue: String(parts[0])) {
+                store.updateSettings {
+                    $0.equipment = Equipment(kind: .separate, unit: unit, bells: parts[1].split(separator: ",").compactMap { Double($0) })
+                }
+            }
+        }
         if let i = args.firstIndex(of: "--render"), i + 2 < args.count {
             let ids = args[i + 1] == "all" ? Library.all.map(\.id) : args[i + 1].split(separator: ",").map(String.init)
             let folder = URL(fileURLWithPath: args[i + 2])
@@ -97,6 +107,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
             return
         }
         scheduler.start()
+        // New install: start on Plan & settings so you can say which kettlebells you have.
+        if store.isFirstRun { self.showDashboard(tab: .settings) }
     }
 
     /// The first snack of a training day starts with the check-in, then shows the snack re-planned from it.

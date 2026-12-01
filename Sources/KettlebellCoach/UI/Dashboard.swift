@@ -395,9 +395,9 @@ private struct BellWeightChart: View {
     }
 
     private var points: [Point] {
-        var raw = [(store.startDate, exercise.startWeight)]
+        var raw = [(store.startDate, Kettlebell.startIndex(exercise.startWeight))]
         raw += store.progressHistory.filter { $0.exerciseID == exercise.id }.map { ($0.date, $0.weightIndex) }
-        raw.append((Date(), store.progress[exercise.id]?.weightIndex ?? exercise.startWeight))
+        raw.append((Date(), store.progress[exercise.id]?.weightIndex ?? Kettlebell.startIndex(exercise.startWeight)))
         return raw.enumerated().map { Point(id: $0.offset, date: $0.element.0, lb: Kettlebell.weight($0.element.1)) }
     }
 
@@ -409,19 +409,19 @@ private struct BellWeightChart: View {
             HStack {
                 Text(exercise.name).font(.subheadline.bold())
                 Spacer()
-                Text(Kettlebell.label(store.progress[exercise.id]?.weightIndex ?? exercise.startWeight))
+                Text(Kettlebell.label(store.progress[exercise.id]?.weightIndex ?? Kettlebell.startIndex(exercise.startWeight)))
                     .font(.caption).foregroundStyle(.orange)
             }
             if span < 1 {
                 ChartEmptyState(height: 110)
             } else {
                 Chart(data) {
-                    LineMark(x: .value("Date", $0.date), y: .value("lb", $0.lb))
+                    LineMark(x: .value("Date", $0.date), y: .value(Kettlebell.unit.rawValue, $0.lb))
                         .interpolationMethod(.stepEnd)
                         .foregroundStyle(Color.orange)
                 }
-                .chartYScale(domain: 0...42)
-                .chartYAxis { AxisMarks(values: [0.0, 20.0, 40.0]) }
+                .chartYScale(domain: 0...(Kettlebell.weight(Kettlebell.maxIndex) * 1.05))
+                .chartYAxis { AxisMarks(values: .automatic(desiredCount: 3)) }
                 .chartXScale(domain: data[0].date...data[data.count - 1].date)
                 .chartXAxis { AxisMarks(values: .automatic(desiredCount: 3)) }
                 .frame(height: 110)
@@ -454,6 +454,30 @@ private struct SettingsTab: View {
     var body: some View {
         let s = store.settings
         Form {
+            Section("Your kettlebells") {
+                Picker("Type", selection: binding(\.equipment.kind)) {
+                    ForEach(Equipment.Kind.allCases, id: \.self) { Text($0.label).tag($0) }
+                }
+                .pickerStyle(.radioGroup)
+                if s.equipment.kind == .separate {
+                    Picker("Unit", selection: Binding(
+                        get: { store.settings.equipment.unit },
+                        set: { unit in store.updateSettings { $0.equipment.convert(to: unit) } }
+                    )) {
+                        ForEach(Equipment.Unit.allCases, id: \.self) { Text($0.rawValue).tag($0) }
+                    }
+                    .pickerStyle(.segmented)
+                    .frame(width: 220)
+                    BellPicker(store: store)
+                }
+                Text(s.equipment.kind == .adjustable
+                     ? "Snacks tell you which plates to keep on the bell."
+                     : s.equipment.bells.isEmpty
+                        ? "Pick at least one bell. Until then the app uses the adjustable bell's weights."
+                        : "Snacks tell you which bell to pick up, and progression steps up to your next heavier bell. Weights you've reached move to the nearest bell you have.")
+                    .foregroundStyle(.secondary)
+            }
+
             Section("Schedule") {
                 Picker("First snack", selection: binding(\.startHour)) {
                     ForEach(5..<20) { Text(Settings.hourText($0)).tag($0) }

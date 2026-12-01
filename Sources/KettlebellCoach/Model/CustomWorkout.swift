@@ -18,7 +18,7 @@ struct CustomItem: Codable, Identifiable {
         exerciseID = e.id
         sets = e.category == .mobility ? 1 : 2
         amount = e.repRange.lowerBound
-        weightIndex = e.kind == .bell ? (progress[e.id]?.weightIndex ?? e.startWeight) : nil
+        weightIndex = e.kind == .bell ? (progress[e.id]?.weightIndex ?? Kettlebell.startIndex(e.startWeight)) : nil
     }
 }
 
@@ -51,7 +51,7 @@ struct CustomWorkout: Codable, Identifiable {
                     reps: e.timed ? nil : item.amount,
                     seconds: e.timed ? item.amount : nil,
                     perSide: e.perSide,
-                    weightIndex: e.kind == .bell ? (item.weightIndex ?? e.startWeight) : nil,
+                    weightIndex: e.kind == .bell ? (item.weightIndex ?? Kettlebell.startIndex(e.startWeight)) : nil,
                     restSeconds: e.kind == .bell ? 45 : 20
                 )
             }

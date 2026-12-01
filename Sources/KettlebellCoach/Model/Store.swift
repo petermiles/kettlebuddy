@@ -48,10 +48,12 @@ final class Store {
     private(set) var settings: Settings
     private(set) var progressHistory: [ProgressEntry]
     private(set) var customWorkouts: [CustomWorkout]
+    /// No log existed when the app started (a new install): the dashboard opens on settings to pick your bells.
+    private(set) var isFirstRun = false
 
     init() {
-        if let data = try? Data(contentsOf: Self.file),
-           let saved = try? Self.decoder.decode(StoreFile.self, from: data) {
+        let data = try? Data(contentsOf: Self.file)
+        if let data, let saved = try? Self.decoder.decode(StoreFile.self, from: data) {
             startDate = saved.startDate
             records = saved.records
             progress = saved.progress
@@ -60,6 +62,12 @@ final class Store {
             progressHistory = saved.progressHistory ?? []
             customWorkouts = saved.customWorkouts ?? []
         } else {
+            // A log that exists but can't be read is kept aside rather than overwritten.
+            if data != nil {
+                let backup = Self.directory.appendingPathComponent("log-unreadable-\(Int(Date().timeIntervalSince1970)).json")
+                try? FileManager.default.copyItem(at: Self.file, to: backup)
+            }
+            isFirstRun = data == nil
             startDate = Date()
             records = []
             progress = [:]
@@ -74,10 +82,24 @@ final class Store {
     }
 
     func updateSettings(_ change: (inout Settings) -> Void) {
+        let oldEquipment = settings.equipment
         change(&settings)
         settings.endHour = max(settings.endHour, settings.startHour + 1)
         Program.settings = settings
+        if settings.equipment != oldEquipment { remapWeights(from: oldEquipment) }
         save()
+    }
+
+    /// After you change your kettlebells, every stored weight moves to the nearest bell you now have.
+    private func remapWeights(from old: Equipment) {
+        func remap(_ i: Int) -> Int { Kettlebell.index(nearestPounds: Kettlebell.pounds(i, in: old)) }
+        progress = progress.mapValues { var p = $0; p.weightIndex = remap(p.weightIndex); return p }
+        for i in progressHistory.indices { progressHistory[i].weightIndex = remap(progressHistory[i].weightIndex) }
+        for w in customWorkouts.indices {
+            for i in customWorkouts[w].items.indices {
+                customWorkouts[w].items[i].weightIndex = customWorkouts[w].items[i].weightIndex.map(remap)
+            }
+        }
     }
 
     /// Set an exercise's weight and reps by hand (dashboard).

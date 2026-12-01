@@ -1,6 +1,7 @@
 import SwiftUI
 
-/// Which plates the bell should carry for a dial setting. Plates count down from the handle.
+/// Which plates the bell should carry for a dial setting (plates count down from the handle), or, with
+/// separate kettlebells, which of your bells to pick up.
 struct PlateDiagram: View {
     let weightIndex: Int
     var compact = false
@@ -9,12 +10,40 @@ struct PlateDiagram: View {
     private static let mutedText = Color.primary.opacity(0.7)
 
     var body: some View {
-        VStack(alignment: .leading, spacing: compact ? 6 : 10) {
-            Text("Set the dial to \(Kettlebell.label(weightIndex))")
-                .font(compact ? .headline : .title3.bold())
-            HStack(alignment: .top, spacing: 18) {
-                bell
-                if !compact { legend }
+        if Kettlebell.isAdjustable {
+            VStack(alignment: .leading, spacing: compact ? 6 : 10) {
+                Text("Set the dial to \(Kettlebell.label(weightIndex))")
+                    .font(compact ? .headline : .title3.bold())
+                HStack(alignment: .top, spacing: 18) {
+                    bell
+                    if !compact { legend }
+                }
+            }
+        } else {
+            separateBells
+        }
+    }
+
+    /// Your bells side by side, sized by weight, with the one to use in orange.
+    private var separateBells: some View {
+        let weights = Kettlebell.settings
+        let heaviest = weights.last ?? 1
+        let pick = min(max(weightIndex, 0), weights.count - 1)
+        let shown = compact ? [pick] : Array(weights.indices)
+        return VStack(alignment: .leading, spacing: compact ? 6 : 10) {
+            if !compact {
+                Text("Use your \(Kettlebell.label(pick)) bell").font(.title3.bold())
+            }
+            HStack(alignment: .bottom, spacing: 12) {
+                ForEach(shown, id: \.self) { i in
+                    let color = i == pick ? Color.orange : Self.mutedText.opacity(0.45)
+                    VStack(spacing: 4) {
+                        BellIcon(size: 22 + 34 * weights[i] / heaviest).foregroundStyle(color)
+                        Text(Kettlebell.label(i))
+                            .font(.system(size: 12, weight: i == pick ? .bold : .regular))
+                            .foregroundStyle(i == pick ? Color.orange : Self.mutedText)
+                    }
+                }
             }
         }
     }
@@ -55,5 +84,19 @@ struct PlateDiagram: View {
                 .fixedSize(horizontal: false, vertical: true)
         }
         .frame(maxWidth: 240, alignment: .leading)
+    }
+}
+
+/// A plain kettlebell silhouette: a ball under a handle.
+struct BellIcon: View {
+    let size: CGFloat
+
+    var body: some View {
+        VStack(spacing: -size * 0.08) {
+            RoundedRectangle(cornerRadius: size * 0.2)
+                .stroke(lineWidth: size * 0.11)
+                .frame(width: size * 0.56, height: size * 0.42)
+            Circle().frame(width: size, height: size)
+        }
     }
 }

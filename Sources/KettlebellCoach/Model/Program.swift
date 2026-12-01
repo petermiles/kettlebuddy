@@ -322,7 +322,7 @@ struct ExerciseProgress: Codable, Equatable {
     var easyStreak = 0
 
     init(for exercise: Exercise) {
-        weightIndex = exercise.startWeight
+        weightIndex = Kettlebell.startIndex(exercise.startWeight)
         reps = exercise.repRange.lowerBound
     }
 
