@@ -5,7 +5,9 @@ import SwiftUI
 struct SessionStep {
     let itemIndex: Int
     let set: Int
-    let side: String?
+    let side: Side?
+    /// The item's first step: announce the move and its cues.
+    let first: Bool
 }
 
 enum SessionOutcome {
@@ -72,9 +74,7 @@ struct SessionFlowView: View {
 
     private var steps: [SessionStep] {
         session.items.enumerated().flatMap { i, item in
-            (1...item.sets).flatMap { set in
-                (item.perSide ? ["Right side", "Left side"] : [nil]).map { SessionStep(itemIndex: i, set: set, side: $0) }
-            }
+            item.sideSets.enumerated().map { n, s in SessionStep(itemIndex: i, set: s.set, side: s.side, first: n == 0) }
         }
     }
 
@@ -334,7 +334,7 @@ struct SessionFlowView: View {
             VStack(alignment: .leading, spacing: 16) {
                 HStack(alignment: .center, spacing: 12) {
                     VStack(alignment: .leading, spacing: 0) {
-                        Text("Set \(step.set) of \(item.sets)")
+                        Text(setText(step, item))
                             .font(.system(size: 64, weight: .bold))
                         Text(amountText(item))
                             .font(.system(size: 64, weight: .bold))
@@ -352,7 +352,7 @@ struct SessionFlowView: View {
                 }
 
                 if let side = step.side {
-                    Text(side).font(.system(size: 32, weight: .semibold))
+                    Text("\(side.label) side").font(.system(size: 32, weight: .semibold))
                 }
                 Text(exercise.name)
                     .font(.system(size: 34, weight: .bold))
@@ -454,11 +454,11 @@ struct SessionFlowView: View {
                 Text(isPaused ? "Paused" : " ").font(.system(size: 19, weight: .semibold)).foregroundStyle(softText)
 
                 VStack(spacing: 6) {
-                    Text("Up next: \(nextItem.exercise.name) · Set \(next.set)")
+                    Text("Up next: \(nextItem.exercise.name) · \(setText(next, nextItem))")
                         .font(.system(size: 32, weight: .bold))
                         .multilineTextAlignment(.center)
                         .fixedSize(horizontal: false, vertical: true)
-                    Text("\(amountText(nextItem))\(next.side.map { " · \($0)" } ?? "")")
+                    Text("\(amountText(nextItem))\(next.side.map { " · \($0.label) side" } ?? "")")
                         .font(.system(size: 26, weight: .semibold))
                         .foregroundStyle(.orange)
                 }
@@ -501,6 +501,11 @@ struct SessionFlowView: View {
 
     private func amountText(_ item: SessionItem) -> String {
         item.reps.map { "\($0) reps" } ?? "\(item.seconds ?? 0) s"
+    }
+
+    /// "Set 2 of 3", or "Extra set" for the added set on a sore side.
+    private func setText(_ step: SessionStep, _ item: SessionItem) -> String {
+        step.set > item.sets ? "Extra set" : "Set \(step.set) of \(item.sets)"
     }
 
     /// One cue at a time in big type, rotating through the exercise's cues.
@@ -583,14 +588,14 @@ struct SessionFlowView: View {
     private var summary: Summary {
         var s = Summary()
         for item in session.items {
-            let sides = item.perSide ? 2 : 1
+            let sideSets = item.sideSets.count
             s.sets += item.sets
             if let reps = item.reps {
-                let total = item.sets * reps * sides
+                let total = sideSets * reps
                 s.reps += total
                 if let w = item.weightIndex { s.pounds += Double(total) * Kettlebell.weight(usedWeights[item.exerciseID] ?? w) }
             }
-            if let seconds = item.seconds { s.heldSeconds += item.sets * seconds * sides }
+            if let seconds = item.seconds { s.heldSeconds += sideSets * seconds }
         }
         return s
     }
@@ -807,8 +812,8 @@ struct SessionFlowView: View {
         enterStep()
     }
 
-    /// First set of an exercise (for a per-side one, its right side).
-    private func isIntro(_ step: SessionStep) -> Bool { step.set == 1 && step.side != "Left side" }
+    /// First step of an exercise (for a per-side one, its first side).
+    private func isIntro(_ step: SessionStep) -> Bool { step.first }
 
     /// The dial index to set before this step, when it is the first set of a bell item whose weight differs from the previous bell item's.
     private func dialChange(at index: Int) -> Int? {
@@ -830,7 +835,7 @@ struct SessionFlowView: View {
         clearCountdown()
 
         let amount = item.reps.map { "\($0) reps" } ?? "\(item.seconds ?? 0) seconds"
-        let side = step.side.map { ", \($0)" } ?? ""
+        let side = step.side.map { ", \($0.label.lowercased()) side" } ?? ""
         let dial = dialChange(at: stepIndex)
         var parts: [String] = []
         if let dial { parts.append(Kettlebell.setUpText(dial)) }

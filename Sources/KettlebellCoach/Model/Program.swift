@@ -19,6 +19,10 @@ struct SessionItem: Identifiable {
     var reps: Int?
     var seconds: Int?
     var perSide = false
+    /// Per-side moves: work only this side today (the other hurts too much to load).
+    var onlySide: Side?
+    /// Per-side moves: one more set on this side after the rest (a mildly sore side gets an extra stretch).
+    var extraSide: Side?
     /// Dial index on the bell, nil for bodyweight and mobility moves.
     var weightIndex: Int?
     var restSeconds = 30
@@ -26,9 +30,20 @@ struct SessionItem: Identifiable {
     var id: String { exerciseID }
     var exercise: Exercise { Library.exercise(exerciseID) }
 
+    /// Every set in order, with its side for a per-side move (right, then left).
+    var sideSets: [(set: Int, side: Side?)] {
+        guard perSide else { return (1...sets).map { ($0, nil) } }
+        let sides: [Side] = onlySide.map { [$0] } ?? [.right, .left]
+        var all = (1...sets).flatMap { set in sides.map { (set: set, side: Optional($0)) } }
+        if let extraSide { all.append((sets + 1, extraSide)) }
+        return all
+    }
+
     var amountText: String {
         let amount = reps.map { "\($0) reps" } ?? "\(seconds ?? 0) s"
-        return "\(sets) × \(amount)\(perSide ? " each side" : "")"
+        guard perSide else { return "\(sets) × \(amount)" }
+        let sides = onlySide.map { " \($0.rawValue) side only" } ?? " each side"
+        return "\(sets) × \(amount)\(sides)" + (extraSide.map { ", +1 \($0.rawValue)" } ?? "")
     }
 }
 

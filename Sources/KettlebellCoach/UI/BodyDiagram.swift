@@ -1,10 +1,24 @@
 import SwiftUI
 
-/// Front and back muscle maps. Click a muscle group to cycle its pain: mild → moderate → severe → none.
-/// Each level has a colour and a numeral (1, 2, 3) so it never relies on colour alone.
+/// Front and back muscle maps. Click a muscle group on the side that hurts to cycle that side's pain:
+/// mild → moderate → severe → none. Each level has a colour and a numeral (1, 2, 3) so it never relies on colour alone.
 struct BodyDiagram: View {
     @Binding var checkIn: CheckIn
-    @State private var hovered: PainArea?
+    @State private var hovered: Spot?
+
+    /// One side of one area.
+    struct Spot: Hashable {
+        let area: PainArea
+        let side: Side
+
+        var label: String { area.label(side) }
+    }
+
+    /// A muscle group's polygons on one side of the body (both sides and no spot for the head).
+    private struct Part {
+        let spot: Spot?
+        let shape: MuscleShape
+    }
 
     static let colors: [Color] = [.white.opacity(0.10), .yellow, .orange, .red]
     private static let figureHeight: CGFloat = 470
@@ -12,29 +26,32 @@ struct BodyDiagram: View {
     private static let backCanvasHeight: CGFloat = 2200
     private static let helperText = Color.white.opacity(0.7)
 
-    private static let frontBadges = badgeCenters(BodyMapData.front, scale: figureHeight / frontCanvasHeight)
-    private static let backBadges = badgeCenters(BodyMapData.back, scale: figureHeight / backCanvasHeight)
+    private static let frontParts = parts(BodyMapData.front, canvasHeight: frontCanvasHeight, facingViewer: true)
+    private static let backParts = parts(BodyMapData.back, canvasHeight: backCanvasHeight, facingViewer: false)
+    private static let frontBadges = badgeCenters(BodyMapData.front, canvasHeight: frontCanvasHeight, facingViewer: true)
+    private static let backBadges = badgeCenters(BodyMapData.back, canvasHeight: backCanvasHeight, facingViewer: false)
 
-    private var marked: [PainArea] { PainArea.allCases.filter { checkIn.level($0) > 0 } }
+    private static let spots = PainArea.allCases.flatMap { a in Side.allCases.map { Spot(area: a, side: $0) } }
+    private var marked: [Spot] { Self.spots.filter { level($0) > 0 } }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
             HStack(alignment: .top, spacing: 40) {
-                figure("Front", BodyMapData.front, canvasHeight: Self.frontCanvasHeight, badges: Self.frontBadges)
-                figure("Back", BodyMapData.back, canvasHeight: Self.backCanvasHeight, badges: Self.backBadges)
+                figure("Front", Self.frontParts, canvasHeight: Self.frontCanvasHeight, badges: Self.frontBadges, facingViewer: true)
+                figure("Back", Self.backParts, canvasHeight: Self.backCanvasHeight, badges: Self.backBadges, facingViewer: false)
             }
-            // The drawing is mouse-only, so VoiceOver gets one adjustable row per area instead.
+            // The drawing is mouse-only, so VoiceOver gets one adjustable row per area and side instead.
             .accessibilityRepresentation {
                 VStack {
-                    ForEach(PainArea.allCases) { area in
-                        Text(area.label)
-                            .accessibilityLabel(area.label)
-                            .accessibilityValue(CheckIn.levels[checkIn.level(area)])
+                    ForEach(Self.spots, id: \.self) { spot in
+                        Text(spot.label)
+                            .accessibilityLabel(spot.label)
+                            .accessibilityValue(CheckIn.levels[level(spot)])
                             .accessibilityHint("Swipe up or down to change the pain level.")
                             .accessibilityAdjustableAction { direction in
                                 switch direction {
-                                case .increment: setLevel(area, min(checkIn.level(area) + 1, 3))
-                                case .decrement: setLevel(area, max(checkIn.level(area) - 1, 0))
+                                case .increment: setLevel(spot, min(level(spot) + 1, 3))
+                                case .decrement: setLevel(spot, max(level(spot) - 1, 0))
                                 @unknown default: break
                                 }
                             }
@@ -51,7 +68,7 @@ struct BodyDiagram: View {
                 }
             }
             .font(.system(size: 14))
-            Text(hovered.map { "\($0.label): \(CheckIn.levels[checkIn.level($0)])" } ?? "Click where it hurts. Click again to make it worse; a 4th click clears it.")
+            Text(hovered.map { "\($0.label): \(CheckIn.levels[level($0)])" } ?? "Click where it hurts, on that side. Click again to make it worse; a 4th clears it.")
                 .font(.system(size: 14))
                 .foregroundStyle(hovered == nil ? Self.helperText : .white)
                 .lineLimit(1)
@@ -60,7 +77,7 @@ struct BodyDiagram: View {
         }
     }
 
-    /// Keyboard-friendly list of the areas that hurt; each pill cycles its level like a click on the map.
+    /// Keyboard-friendly list of the spots that hurt; each pill cycles its level like a click on the map.
     /// Always the same height, scrolls sideways when it overflows.
     private var markedRow: some View {
         ScrollView(.horizontal, showsIndicators: false) {
@@ -70,12 +87,12 @@ struct BodyDiagram: View {
                         .font(.system(size: 14))
                         .foregroundStyle(Self.helperText)
                 } else {
-                    ForEach(marked) { area in
-                        let level = checkIn.level(area)
-                        Button { cycle(area) } label: {
+                    ForEach(marked, id: \.self) { spot in
+                        let level = level(spot)
+                        Button { cycle(spot) } label: {
                             HStack(spacing: 6) {
                                 LevelBadge(level: level, size: 20)
-                                Text("\(area.label) · \(CheckIn.levels[level])")
+                                Text("\(spot.label) · \(CheckIn.levels[level])")
                                     .font(.system(size: 14, weight: .semibold))
                             }
                             .padding(.leading, 6).padding(.trailing, 12).padding(.vertical, 4)
@@ -93,47 +110,53 @@ struct BodyDiagram: View {
         .accessibilityHidden(true)
     }
 
-    private func setLevel(_ area: PainArea, _ level: Int) {
-        checkIn.pain[area.rawValue] = level == 0 ? nil : level
+    private func level(_ spot: Spot) -> Int { checkIn.level(spot.area, spot.side) }
+
+    private func setLevel(_ spot: Spot, _ level: Int) {
+        checkIn.setLevel(spot.area, spot.side, level)
     }
 
-    private func cycle(_ area: PainArea) {
-        setLevel(area, (checkIn.level(area) + 1) % 4)
+    private func cycle(_ spot: Spot) {
+        setLevel(spot, (level(spot) + 1) % 4)
     }
 
     /// Drawing only; one transparent layer on top takes every click and hover and finds the muscle
     /// under the pointer by its outline, so overlapping layers can't swallow clicks.
-    private func figure(_ title: String, _ muscles: [BodyMapData.Muscle], canvasHeight: CGFloat, badges: [PainArea: [CGPoint]]) -> some View {
-        let scale = Self.figureHeight / canvasHeight
-        let shapes = muscles.map { MuscleShape(polygons: $0.polygons, scale: scale) }
-        let bounds = CGRect(x: 0, y: 0, width: 1000 * scale, height: Self.figureHeight)
+    private func figure(_ title: String, _ parts: [Part], canvasHeight: CGFloat, badges: [Spot: [CGPoint]], facingViewer: Bool) -> some View {
+        let bounds = CGRect(x: 0, y: 0, width: 1000 * Self.figureHeight / canvasHeight, height: Self.figureHeight)
 
-        func area(at point: CGPoint) -> PainArea? {
-            for i in muscles.indices.reversed() where muscles[i].area != nil {
-                if shapes[i].path(in: bounds).contains(point) { return muscles[i].area }
-            }
-            return nil
+        func spot(at point: CGPoint) -> Spot? {
+            parts.reversed().first { $0.spot != nil && $0.shape.path(in: bounds).contains(point) }?.spot
         }
 
         return VStack(spacing: 8) {
-            Text(title).font(.headline).foregroundStyle(Self.helperText)
+            // The front figure faces you, so its right side is on your left.
+            HStack {
+                Text(facingViewer ? "R" : "L")
+                Spacer()
+                Text(title).font(.headline)
+                Spacer()
+                Text(facingViewer ? "L" : "R")
+            }
+            .font(.system(size: 14, weight: .semibold))
+            .foregroundStyle(Self.helperText)
+            .frame(width: bounds.width)
             ZStack(alignment: .topLeading) {
-                ForEach(muscles.indices, id: \.self) { i in
-                    if let a = muscles[i].area {
-                        let level = checkIn.level(a)
-                        let isHovered = hovered == a
-                        shapes[i]
+                ForEach(parts.indices, id: \.self) { i in
+                    if let s = parts[i].spot {
+                        let level = level(s)
+                        let isHovered = hovered == s
+                        parts[i].shape
                             .fill(level > 0 ? Self.colors[level] : .white.opacity(isHovered ? 0.4 : 0.22))
-                            .overlay { shapes[i].stroke(isHovered ? Color.white : Color.white.opacity(0.35), lineWidth: isHovered ? 1.5 : 0.6) }
+                            .overlay { parts[i].shape.stroke(isHovered ? Color.white : Color.white.opacity(0.35), lineWidth: isHovered ? 1.5 : 0.6) }
                     } else {
-                        shapes[i].fill(.white.opacity(0.08))
+                        parts[i].shape.fill(.white.opacity(0.08))
                     }
                 }
-                ForEach(PainArea.allCases) { a in
-                    let level = checkIn.level(a)
-                    if level > 0, let centers = badges[a] {
+                ForEach(marked, id: \.self) { s in
+                    if let centers = badges[s] {
                         ForEach(centers.indices, id: \.self) { n in
-                            LevelBadge(level: level, size: 20)
+                            LevelBadge(level: level(s), size: 20)
                                 .position(centers[n])
                         }
                     }
@@ -143,13 +166,13 @@ struct BodyDiagram: View {
                     .contentShape(Rectangle())
                     .onContinuousHover { phase in
                         switch phase {
-                        case .active(let point): hovered = area(at: point)
+                        case .active(let point): hovered = spot(at: point)
                         case .ended: hovered = nil
                         }
                     }
                     .gesture(SpatialTapGesture().onEnded { tap in
-                        guard let a = area(at: tap.location) else { return }
-                        cycle(a)
+                        guard let s = spot(at: tap.location) else { return }
+                        cycle(s)
                     })
             }
             .frame(width: bounds.width, height: bounds.height, alignment: .topLeading)
@@ -157,21 +180,45 @@ struct BodyDiagram: View {
         }
     }
 
-    /// Where to draw each area's level badge: the centroid of each of its larger polygons, scaled to the figure.
+    /// The body side a polygon is on, from its centroid: left of the midline is the body's right when it faces you.
+    private static func side(ofCenterX x: Double, facingViewer: Bool) -> Side {
+        (x < 500) == facingViewer ? .right : .left
+    }
+
+    /// Splits each muscle group into a part per body side, in drawing order.
+    private static func parts(_ muscles: [BodyMapData.Muscle], canvasHeight: CGFloat, facingViewer: Bool) -> [Part] {
+        let scale = figureHeight / canvasHeight
+        return muscles.flatMap { muscle -> [Part] in
+            guard let area = muscle.area else { return [Part(spot: nil, shape: MuscleShape(polygons: muscle.polygons, scale: scale))] }
+            let bySide = Dictionary(grouping: muscle.polygons.filter { $0.count >= 6 }) {
+                side(ofCenterX: centroid(of: $0).center.x, facingViewer: facingViewer)
+            }
+            return Side.allCases.compactMap { s in
+                bySide[s].map { Part(spot: Spot(area: area, side: s), shape: MuscleShape(polygons: $0, scale: scale)) }
+            }
+        }
+    }
+
+    /// Where to draw each spot's level badge: the centroid of each of its larger polygons, scaled to the figure.
     /// Tiny slivers are skipped so an area gets a badge per limb or side, not per fragment.
-    private static func badgeCenters(_ muscles: [BodyMapData.Muscle], scale: CGFloat) -> [PainArea: [CGPoint]] {
+    private static func badgeCenters(_ muscles: [BodyMapData.Muscle], canvasHeight: CGFloat, facingViewer: Bool) -> [Spot: [CGPoint]] {
+        let scale = figureHeight / canvasHeight
         var found: [PainArea: [(center: CGPoint, size: Double)]] = [:]
         for muscle in muscles {
             guard let area = muscle.area else { continue }
             for points in muscle.polygons where points.count >= 6 {
-                let c = centroid(of: points)
-                found[area, default: []].append((CGPoint(x: c.center.x * scale, y: c.center.y * scale), c.size))
+                found[area, default: []].append(centroid(of: points))
             }
         }
-        return found.mapValues { (entries: [(center: CGPoint, size: Double)]) -> [CGPoint] in
+        var badges: [Spot: [CGPoint]] = [:]
+        for (area, entries) in found {
             let largest = entries.map(\.size).max() ?? 0
-            return entries.filter { $0.size >= largest * 0.25 }.map(\.center)
+            for e in entries where e.size >= largest * 0.25 {
+                let spot = Spot(area: area, side: side(ofCenterX: e.center.x, facingViewer: facingViewer))
+                badges[spot, default: []].append(CGPoint(x: e.center.x * scale, y: e.center.y * scale))
+            }
         }
+        return badges
     }
 
     /// Area-weighted centroid of a flat x, y polygon, plus its area. Falls back to the vertex average for degenerate shapes.

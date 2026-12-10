@@ -88,7 +88,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
                 let slot = Slot(index: 99, minute: Slot.now(sessions[0]).minute, session: sessions[0])
                 overlay.show(slot: slot, notes: notes, snoozesLeft: Scheduler.maxSnoozes) { [weak self] _ in self?.overlay.close() }
             }
-            // --pain lowerBack=2,thighs=3 [--energy low] [--nerve]: a scripted check-in.
+            // --pain lowerBack=2,knees.left=3 [--energy low] [--nerve]: a scripted check-in (area.side for one side).
             var scripted: CheckIn?
             if let p = args.firstIndex(of: "--pain"), p + 1 < args.count {
                 var c = CheckIn(day: Store.dayKey(Date()))
