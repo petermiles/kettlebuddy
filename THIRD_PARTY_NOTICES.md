@@ -33,3 +33,7 @@ free-exercise-db photos
 The Photos view loads start/end exercise photos at runtime from
 https://github.com/yuhonas/free-exercise-db, released into the public domain under the Unlicense.
 No photos are bundled in this repository.
+
+Sources/KettlebellCoach/Resources/AlbertSans.ttf and docs/fonts/ are the Albert Sans typeface
+(https://github.com/usted/Albert-Sans), Copyright 2021 The Albert Sans Project Authors, used under the
+SIL Open Font License 1.1; the full license is in Sources/KettlebellCoach/Resources/AlbertSans-OFL.txt.

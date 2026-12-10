@@ -7,7 +7,9 @@ let package = Package(
     targets: [
         .executableTarget(
             name: "KettlebellCoach",
-            path: "Sources/KettlebellCoach"
+            path: "Sources/KettlebellCoach",
+            // The font ships inside the .app (Makefile copies it to Contents/Resources); see Theme.registerFonts.
+            exclude: ["Resources"]
         )
     ]
 )

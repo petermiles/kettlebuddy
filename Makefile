@@ -22,6 +22,7 @@ app: build
 	rm -rf $(BUNDLE)
 	mkdir -p $(BUNDLE)/Contents/MacOS $(BUNDLE)/Contents/Resources
 	cp support/AppIcon.icns $(BUNDLE)/Contents/Resources/AppIcon.icns
+	cp Sources/KettlebellCoach/Resources/AlbertSans.ttf $(BUNDLE)/Contents/Resources/AlbertSans.ttf
 	cp $(BIN)/$(APP) $(BUNDLE)/Contents/MacOS/$(APP)
 	cp support/Info.plist $(BUNDLE)/Contents/Info.plist
 	plutil -replace CFBundleShortVersionString -string $(VERSION) $(BUNDLE)/Contents/Info.plist

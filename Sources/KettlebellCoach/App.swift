@@ -9,6 +9,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
     private var debugWindow: NSWindow?
 
     func applicationDidFinishLaunching(_ notification: Notification) {
+        Theme.registerFonts()
         // Tooling: `--render <id,id|all> <folder>` writes a pose contact sheet per exercise and quits.
         let args = CommandLine.arguments
         // Debug: `--bells kg:8,12,16` switches to those separate bells, like picking them in settings. This saves
