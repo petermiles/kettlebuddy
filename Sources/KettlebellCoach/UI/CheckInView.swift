@@ -7,7 +7,6 @@ struct CheckInView: View {
     let finish: (CheckIn) -> Void
     let minimize: () -> Void
 
-    private static let helperText = Color.white.opacity(0.7)
     @State private var checkIn: CheckIn
 
     init(day: String, existing: CheckIn?, recent: [CheckIn], minimize: @escaping () -> Void, finish: @escaping (CheckIn) -> Void) {
@@ -19,83 +18,100 @@ struct CheckInView: View {
     }
 
     var body: some View {
-        ZStack {
-            Color(white: 0.08).ignoresSafeArea()
-            // Scrolls when the window is shorter than the form (small screens, a resized window).
-            ScrollView {
-                HStack(alignment: .top, spacing: 56) {
-                    VStack(alignment: .leading, spacing: 24) {
-                        Text("Morning check-in").font(.title3).foregroundStyle(Self.helperText)
-                        Text("How's your body today?").font(.system(size: 48, weight: .bold))
-
-                        VStack(alignment: .leading, spacing: 10) {
-                            Text("Energy").font(.title3.bold())
-                            HStack {
-                                ForEach(Energy.allCases, id: \.self) { e in
-                                    chip(e.label, selected: checkIn.energy == e, color: .orange) { checkIn.energy = e }
-                                }
-                            }
-                        }
-
-                        VStack(alignment: .leading, spacing: 10) {
-                            Text("Where does it hurt?").font(.title3.bold())
-                            BodyDiagram(checkIn: $checkIn)
-                        }
-
-                        Toggle("Sharp, shooting, numb or tingling pain anywhere", isOn: $checkIn.nerve)
-                            .toggleStyle(.checkbox)
-                            .font(.title3)
-
-                        TextField("Anything else? (optional)", text: $checkIn.note)
-                            .textFieldStyle(.roundedBorder)
-                            .frame(width: 560)
-
-                        Button {
-                            checkIn.at = Date()
-                            finish(checkIn)
-                        } label: {
-                            Text("Build today's plan").font(.title2.bold()).frame(width: 260, height: 44)
-                        }
-                        .buttonStyle(.borderedProminent)
-                        .tint(.orange)
-                        .controlSize(.large)
-                        .keyboardShortcut(.defaultAction)
-                    }
-
-                    VStack(alignment: .leading, spacing: 12) {
-                        Text("Recent days").font(.title3.bold())
-                        if recent.isEmpty {
-                            Text("Your first check-in. From tomorrow, earlier days show here and feed into the plan.")
-                                .font(.system(size: 14))
-                                .foregroundStyle(Self.helperText)
-                        }
-                        ForEach(recent.suffix(5).reversed(), id: \.day) { c in
-                            VStack(alignment: .leading, spacing: 2) {
-                                Text(c.day).font(.headline.monospacedDigit())
-                                Text(c.summary).font(.system(size: 14)).foregroundStyle(Self.helperText).fixedSize(horizontal: false, vertical: true)
-                            }
-                        }
-                    }
-                    .frame(width: 340, alignment: .leading)
-                    .padding(20)
-                    .background(.white.opacity(0.06), in: RoundedRectangle(cornerRadius: 14))
+        // Scrolls when the window is shorter than the form (small screens, a resized window).
+        ScrollView {
+            // Side by side when the window is wide enough, stacked when it isn't.
+            ViewThatFits(in: .horizontal) {
+                HStack(alignment: .top, spacing: 40) {
+                    form
+                    recentDays
                 }
-                .padding(48)
-                .frame(maxWidth: .infinity)
+                VStack(alignment: .leading, spacing: 32) {
+                    form
+                    recentDays
+                }
             }
+            .padding(.horizontal, 32)
+            .padding(.vertical, 28)
+            .frame(maxWidth: .infinity)
         }
-        .foregroundStyle(.white)
+        .themeGround()
         .overlay(alignment: .topTrailing) { MinimizeButton(minimize: minimize) }
-        .preferredColorScheme(.dark)
     }
 
-    private func chip(_ text: String, selected: Bool, color: Color, action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            Text(text).font(.headline)
-                .padding(.horizontal, 16).padding(.vertical, 9)
-                .background(selected ? color : .gray.opacity(0.35), in: Capsule())
-                .foregroundStyle(selected ? .black : .white)
+    private var form: some View {
+        VStack(alignment: .leading, spacing: 18) {
+            VStack(alignment: .leading, spacing: 6) {
+                Caps("Morning check-in", size: 13)
+                Text("how's your body today?")
+                    .font(Theme.font(44, .light))
+                    .accessibilityAddTraits(.isHeader)
+            }
+
+            VStack(alignment: .leading, spacing: 10) {
+                Caps("Energy", size: 13)
+                HStack(spacing: 10) {
+                    ForEach(Energy.allCases, id: \.self) { e in
+                        let selected = checkIn.energy == e
+                        Button { checkIn.energy = e } label: {
+                            Text(e.label.lowercased())
+                        }
+                        .buttonStyle(KeyStyle(tone: selected ? .signal : .plain, radius: 12, minHeight: 40))
+                        .accessibilityAddTraits(selected ? .isSelected : [])
+                    }
+                }
+            }
+
+            VStack(alignment: .leading, spacing: 10) {
+                Caps("Where does it hurt?", size: 13)
+                BodyDiagram(checkIn: $checkIn)
+            }
+
+            Toggle(isOn: $checkIn.nerve) {
+                Text("Sharp, shooting, numb or tingling pain anywhere")
+                    .font(Theme.font(17))
+            }
+            .toggleStyle(.checkbox)
+
+            HStack(spacing: 16) {
+                TextField("Anything else? (optional)", text: $checkIn.note)
+                    .textFieldStyle(.plain)
+                    .font(Theme.font(16))
+                    .padding(.horizontal, 12).padding(.vertical, 10)
+                    .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(Theme.key))
+                    .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).stroke(Theme.hair, lineWidth: 1))
+                    .frame(width: 340)
+
+                Button {
+                    checkIn.at = Date()
+                    finish(checkIn)
+                } label: {
+                    Text("build today's plan").font(Theme.font(20, .medium))
+                }
+                .buttonStyle(KeyStyle(tone: .signal, radius: 16, minWidth: 260, minHeight: 56))
+                .keyboardShortcut(.defaultAction)
+            }
         }
-        .buttonStyle(.plain)
+    }
+
+    private var recentDays: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            Caps("Recent days", size: 13)
+            if recent.isEmpty {
+                Text("Your first check-in. From tomorrow, earlier days show here and feed into the plan.")
+                    .font(Theme.font(14))
+                    .foregroundStyle(Theme.soft)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            ForEach(Array(recent.suffix(5).reversed().enumerated()), id: \.element.day) { n, c in
+                if n > 0 { Rectangle().fill(Theme.hair).frame(height: 1) }
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(c.day).font(Theme.font(16, .medium).monospacedDigit())
+                    Text(c.summary).font(Theme.font(14)).foregroundStyle(Theme.soft).fixedSize(horizontal: false, vertical: true)
+                }
+            }
+        }
+        .frame(width: 300, alignment: .leading)
+        .card(padding: 20)
     }
 }

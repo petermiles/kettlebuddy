@@ -20,11 +20,17 @@ struct BodyDiagram: View {
         let shape: MuscleShape
     }
 
-    static let colors: [Color] = [.white.opacity(0.10), .yellow, .orange, .red]
-    private static let figureHeight: CGFloat = 470
+    /// Pain fills for none, mild, moderate, severe. Yellow, golden amber and red stay apart from each other and from the
+    /// signal orange, and read on the grey ground; the numeral on each badge carries the level too.
+    static let colors: [Color] = [
+        Theme.ink.opacity(0.07),
+        Color(red: 1.0, green: 0.84, blue: 0.2),  // #FFD633
+        Color(red: 0.91, green: 0.63, blue: 0.0),  // #E8A100
+        Color(red: 0.78, green: 0.09, blue: 0.16),  // #C71729
+    ]
+    private static let figureHeight: CGFloat = 400
     private static let frontCanvasHeight: CGFloat = 1955
     private static let backCanvasHeight: CGFloat = 2200
-    private static let helperText = Color.white.opacity(0.7)
 
     private static let frontParts = parts(BodyMapData.front, canvasHeight: frontCanvasHeight, facingViewer: true)
     private static let backParts = parts(BodyMapData.back, canvasHeight: backCanvasHeight, facingViewer: false)
@@ -35,57 +41,69 @@ struct BodyDiagram: View {
     private var marked: [Spot] { Self.spots.filter { level($0) > 0 } }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 14) {
-            HStack(alignment: .top, spacing: 40) {
-                figure("Front", Self.frontParts, canvasHeight: Self.frontCanvasHeight, badges: Self.frontBadges, facingViewer: true)
-                figure("Back", Self.backParts, canvasHeight: Self.backCanvasHeight, badges: Self.backBadges, facingViewer: false)
-            }
-            // The drawing is mouse-only, so VoiceOver gets one adjustable row per area and side instead.
-            .accessibilityRepresentation {
-                VStack {
-                    ForEach(Self.spots, id: \.self) { spot in
-                        Text(spot.label)
-                            .accessibilityLabel(spot.label)
-                            .accessibilityValue(CheckIn.levels[level(spot)])
-                            .accessibilityHint("Swipe up or down to change the pain level.")
-                            .accessibilityAdjustableAction { direction in
-                                switch direction {
-                                case .increment: setLevel(spot, min(level(spot) + 1, 3))
-                                case .decrement: setLevel(spot, max(level(spot) - 1, 0))
-                                @unknown default: break
-                                }
+        HStack(alignment: .top, spacing: 28) {
+            figures
+            sideColumn
+        }
+    }
+
+    private var figures: some View {
+        HStack(alignment: .top, spacing: 40) {
+            figure("Front", Self.frontParts, canvasHeight: Self.frontCanvasHeight, badges: Self.frontBadges, facingViewer: true)
+            figure("Back", Self.backParts, canvasHeight: Self.backCanvasHeight, badges: Self.backBadges, facingViewer: false)
+        }
+        // The drawing is mouse-only, so VoiceOver gets one adjustable row per area and side instead.
+        .accessibilityRepresentation {
+            VStack {
+                ForEach(Self.spots, id: \.self) { spot in
+                    Text(spot.label)
+                        .accessibilityLabel(spot.label)
+                        .accessibilityValue(CheckIn.levels[level(spot)])
+                        .accessibilityHint("Swipe up or down to change the pain level.")
+                        .accessibilityAdjustableAction { direction in
+                            switch direction {
+                            case .increment: setLevel(spot, min(level(spot) + 1, 3))
+                            case .decrement: setLevel(spot, max(level(spot) - 1, 0))
+                            @unknown default: break
                             }
-                    }
+                        }
                 }
             }
-            // Fixed-size rows so hovering (which changes the text) never moves anything.
-            HStack(spacing: 14) {
+        }
+    }
+
+    /// Beside the figures: the legend, the hover/instruction line, and the marked spots. Fixed size, so hovering
+    /// (which changes the text) never moves anything.
+    private var sideColumn: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            VStack(alignment: .leading, spacing: 8) {
                 ForEach(1..<4) { level in
-                    HStack(spacing: 6) {
+                    HStack(spacing: 8) {
                         LevelBadge(level: level, size: 20)
                         Text(CheckIn.levels[level])
                     }
                 }
             }
-            .font(.system(size: 14))
+            .font(Theme.font(14))
             Text(hovered.map { "\($0.label): \(CheckIn.levels[level($0)])" } ?? "Click where it hurts, on that side. Click again to make it worse; a 4th clears it.")
-                .font(.system(size: 14))
-                .foregroundStyle(hovered == nil ? Self.helperText : .white)
-                .lineLimit(1)
-                .frame(width: 560, height: 22, alignment: .leading)
-            markedRow
+                .font(Theme.font(14))
+                .foregroundStyle(hovered == nil ? Theme.soft : Theme.ink)
+                .lineLimit(4)
+                .frame(maxWidth: .infinity, minHeight: 76, maxHeight: 76, alignment: .topLeading)
+            markedList
         }
+        .frame(width: 250, height: Self.figureHeight + 26, alignment: .topLeading)
     }
 
     /// Keyboard-friendly list of the spots that hurt; each pill cycles its level like a click on the map.
-    /// Always the same height, scrolls sideways when it overflows.
-    private var markedRow: some View {
-        ScrollView(.horizontal, showsIndicators: false) {
-            HStack(spacing: 8) {
+    /// Fills the rest of the side column and scrolls when it overflows.
+    private var markedList: some View {
+        ScrollView(.vertical, showsIndicators: false) {
+            VStack(alignment: .leading, spacing: 8) {
                 if marked.isEmpty {
                     Text("Nothing marked: no pain today.")
-                        .font(.system(size: 14))
-                        .foregroundStyle(Self.helperText)
+                        .font(Theme.font(14))
+                        .foregroundStyle(Theme.soft)
                 } else {
                     ForEach(marked, id: \.self) { spot in
                         let level = level(spot)
@@ -93,20 +111,17 @@ struct BodyDiagram: View {
                             HStack(spacing: 6) {
                                 LevelBadge(level: level, size: 20)
                                 Text("\(spot.label) · \(CheckIn.levels[level])")
-                                    .font(.system(size: 14, weight: .semibold))
+                                    .font(Theme.font(14, .medium))
                             }
-                            .padding(.leading, 6).padding(.trailing, 12).padding(.vertical, 4)
-                            .background(.white.opacity(0.14), in: Capsule())
-                            .foregroundStyle(.white)
                         }
-                        .buttonStyle(.plain)
+                        .buttonStyle(PillKeyStyle())
                         .help("Click to make it worse; after Severe it clears.")
                     }
                 }
             }
-            .padding(.vertical, 2)
+            .padding(.vertical, 2).padding(.horizontal, 2)
         }
-        .frame(width: 560, height: 36, alignment: .leading)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .accessibilityHidden(true)
     }
 
@@ -132,14 +147,12 @@ struct BodyDiagram: View {
         return VStack(spacing: 8) {
             // The front figure faces you, so its right side is on your left.
             HStack {
-                Text(facingViewer ? "R" : "L")
+                Caps(facingViewer ? "R" : "L", size: 13)
                 Spacer()
-                Text(title).font(.headline)
+                Caps(title, size: 13, color: Theme.ink)
                 Spacer()
-                Text(facingViewer ? "L" : "R")
+                Caps(facingViewer ? "L" : "R", size: 13)
             }
-            .font(.system(size: 14, weight: .semibold))
-            .foregroundStyle(Self.helperText)
             .frame(width: bounds.width)
             ZStack(alignment: .topLeading) {
                 ForEach(parts.indices, id: \.self) { i in
@@ -147,10 +160,14 @@ struct BodyDiagram: View {
                         let level = level(s)
                         let isHovered = hovered == s
                         parts[i].shape
-                            .fill(level > 0 ? Self.colors[level] : .white.opacity(isHovered ? 0.4 : 0.22))
-                            .overlay { parts[i].shape.stroke(isHovered ? Color.white : Color.white.opacity(0.35), lineWidth: isHovered ? 1.5 : 0.6) }
+                            .fill(level > 0 ? Self.colors[level] : Theme.key)
+                            .overlay {
+                                parts[i].shape.stroke(
+                                    isHovered ? Theme.ink : (level > 0 ? Theme.ink.opacity(0.55) : Theme.hair),
+                                    lineWidth: isHovered ? 1.5 : 0.8)
+                            }
                     } else {
-                        parts[i].shape.fill(.white.opacity(0.08))
+                        parts[i].shape.fill(Theme.hair.opacity(0.55))
                     }
                 }
                 ForEach(marked, id: \.self) { s in
@@ -251,11 +268,33 @@ private struct LevelBadge: View {
 
     var body: some View {
         Text("\(level)")
-            .font(.system(size: size * 0.65, weight: .heavy, design: .rounded))
-            .foregroundStyle(.black)
+            .font(Theme.font(size * 0.65, .bold))
+            .foregroundStyle(level >= 3 ? Color.white : Theme.ink)
             .frame(width: size, height: size)
             .background(BodyDiagram.colors[min(max(level, 0), 3)], in: Circle())
-            .overlay(Circle().stroke(.black.opacity(0.8), lineWidth: 1.5))
+            .overlay(Circle().stroke(Theme.ink, lineWidth: 1.5))
+    }
+}
+
+/// A small plain key for a marked spot: key-white cap, darker lower edge, sinks when pressed.
+private struct PillKeyStyle: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        let pressed = configuration.isPressed
+        let shape = RoundedRectangle(cornerRadius: 10, style: .continuous)
+        return configuration.label
+            .foregroundStyle(Theme.ink)
+            .padding(.leading, 6).padding(.trailing, 12).padding(.vertical, 4)
+            .frame(minHeight: 30)
+            .background(
+                ZStack(alignment: .top) {
+                    shape.fill(Color.black.opacity(0.16))
+                    shape.fill(Theme.key).padding(.bottom, pressed ? 1 : 2)
+                }
+            )
+            .shadow(color: .black.opacity(pressed ? 0.1 : 0.2), radius: pressed ? 1 : 3, y: pressed ? 1 : 2)
+            .offset(y: pressed ? 1 : 0)
+            .contentShape(shape)
+            .animation(.easeOut(duration: 0.09), value: pressed)
     }
 }
 
