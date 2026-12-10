@@ -89,7 +89,7 @@ iron.normal.contents = grain.cgImage!
 iron.normal.intensity = 1.0
 iron.normal.wrapS = .repeat
 iron.normal.wrapT = .repeat
-iron.normal.contentsTransform = SCNMatrix4MakeScale(3, 3, 1)
+iron.normal.contentsTransform = SCNMatrix4MakeScale(10, 10, 1)
 
 // Body profile: flat base, full belly, narrowing shoulder where the handle meets it.
 // An ellipse (rx 1, ry 0.95) cut flat by the floor where its radius is 0.62.
@@ -136,7 +136,7 @@ do {
 }
 NSGraphicsContext.restoreGraphicsState()
 scene.lightingEnvironment.contents = envRep.cgImage!
-scene.lightingEnvironment.intensity = 2.6
+scene.lightingEnvironment.intensity = 0.75
 
 // Physical area lights give the long soft highlights a studio softbox makes on iron.
 func area(_ size: (Float, Float), intensity: CGFloat, at p: SCNVector3) {
@@ -153,14 +153,14 @@ func area(_ size: (Float, Float), intensity: CGFloat, at p: SCNVector3) {
     scene.rootNode.addChildNode(n)
 }
 area((6.0, 4.5), intensity: 4200, at: SCNVector3(-3.6, 4.6, 3.2))
-area((0.6, 4.0), intensity: 3200, at: SCNVector3(3.8, 2.0, 1.2))
+area((0.6, 4.0), intensity: 1800, at: SCNVector3(3.8, 2.0, 1.2))
 area((4.0, 0.8), intensity: 4000, at: SCNVector3(0.5, 3.2, -4.5))
 
 let cam = SCNCamera()
 cam.fieldOfView = 16
 cam.wantsHDR = true
 cam.wantsExposureAdaptation = false
-cam.exposureOffset = 0.15
+cam.exposureOffset = -0.5
 let camNode = SCNNode()
 camNode.camera = cam
 camNode.position = SCNVector3(0, 3.6, 11.5)

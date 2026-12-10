@@ -1,4 +1,4 @@
 {
-  "prompt": "Rendered in SceneKit by support/render/kettlebell.swift: lathed body, swept handle, matte black cast iron (albedo 0.035, roughness 0.55, height grain), area softbox lights, yaw -0.85, cropped to its bounds",
-  "createdAt": "2026-12-10T20:13:07.781Z"
+  "prompt": "Rendered in SceneKit by support/render/kettlebell.swift: lathed body, swept handle, matte black cast iron (albedo 0.035, roughness 0.55, 10x height grain), environment 0.75, exposure -0.5, area key/fill/rim lights, yaw -0.85, cropped to its bounds",
+  "createdAt": "2026-12-10T20:14:26.911Z"
 }
