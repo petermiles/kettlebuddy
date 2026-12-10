@@ -24,28 +24,27 @@ struct HistoryTab: View {
         })
 
         ScrollView {
-            VStack(alignment: .leading, spacing: 18) {
+            VStack(alignment: .leading, spacing: 26) {
                 HStack {
-                    Text("History").font(.largeTitle.bold())
+                    DashHeading("History", size: 34)
                     Spacer()
                     Picker("", selection: $filter) {
                         ForEach(Filter.allCases, id: \.self) { Text($0.rawValue) }
                     }
-                    .pickerStyle(.segmented).labelsHidden().fixedSize()
+                    .pickerStyle(.segmented).labelsHidden().fixedSize().tint(Theme.ink)
                 }
                 if days.isEmpty {
-                    Text("Nothing logged yet. Finished, skipped and missed sessions show up here.").foregroundStyle(.secondary)
+                    Text("Nothing logged yet. Finished, skipped and missed sessions show up here.").foregroundStyle(Theme.soft)
                 }
                 ForEach(days, id: \.key) { day, records in
-                    VStack(alignment: .leading, spacing: 8) {
-                        HStack(alignment: .firstTextBaseline) {
-                            Text(Self.dayTitle(day)).font(.title3.bold())
+                    VStack(alignment: .leading, spacing: 10) {
+                        HStack(alignment: .firstTextBaseline, spacing: 14) {
+                            DashHeading(Self.dayTitle(day), size: 22)
                             let done = records.filter { $0.status == .done }
-                            Text("\(done.count) done · \(done.reduce(0) { $0 + $1.minutes }) min · \(done.reduce(0) { $0 + $1.swingReps }) swings")
-                                .foregroundStyle(.secondary)
+                            Caps("\(done.count) done · \(done.reduce(0) { $0 + $1.minutes }) min · \(done.reduce(0) { $0 + $1.swingReps }) swings")
                             Spacer()
                             if let c = store.checkIns.last(where: { $0.day == day }) {
-                                Text(c.summary).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                                Text(c.summary).font(Theme.font(13)).foregroundStyle(Theme.soft).lineLimit(1)
                             }
                         }
                         ForEach(records.sorted { $0.at < $1.at }) { record in
@@ -55,8 +54,9 @@ struct HistoryTab: View {
                     }
                 }
             }
-            .padding(24)
+            .padding(28)
         }
+        .font(Theme.font(15))
     }
 
     private func redo(_ slot: Slot, day: String) {
@@ -90,45 +90,44 @@ struct HistoryRow: View {
     @State private var open = false
 
     var body: some View {
-        GroupBox {
-            VStack(alignment: .leading, spacing: 6) {
-                HStack(spacing: 12) {
-                    // Scheduled sessions show their slot time; extras show when they were done.
-                    Text(record.slot < Store.extraSlotBase
-                         ? (planned?.timeText ?? "")
-                         : record.at.formatted(date: .omitted, time: .shortened)).monospacedDigit()
-                        .frame(width: 80, alignment: .leading).foregroundStyle(.secondary)
-                    Text(record.title).font(.headline)
-                    if record.slot >= Store.extraSlotBase {
-                        Text("Extra").font(.caption).padding(.horizontal, 8).padding(.vertical, 2).background(.quaternary, in: Capsule())
-                    }
-                    Spacer()
-                    switch record.status {
-                    case .done: Label("Done", systemImage: "checkmark.circle.fill").foregroundStyle(.green)
-                    case .skipped: Label("Skipped", systemImage: "forward.circle.fill").foregroundStyle(.orange)
-                    case .missed: Label("Missed", systemImage: "minus.circle").foregroundStyle(.secondary)
-                    }
-                    if let redo {
-                        Button(record.status == .done ? "Redo" : "Do it now", action: redo)
-                            .buttonStyle(.borderedProminent)
-                            .tint(record.status == .done ? .gray : .accentColor)
-                            .controlSize(.small)
-                    }
-                    Button { open.toggle() } label: { Image(systemName: open ? "chevron.up" : "chevron.down") }
-                        .buttonStyle(.borderless)
-                        .accessibilityLabel(open ? "Hide details" : "Show details")
+        VStack(alignment: .leading, spacing: 10) {
+            HStack(spacing: 14) {
+                // Scheduled sessions show their slot time; extras show when they were done.
+                Text(record.slot < Store.extraSlotBase
+                     ? (planned?.timeText ?? "")
+                     : record.at.formatted(date: .omitted, time: .shortened))
+                    .font(Theme.font(17, .medium).monospacedDigit())
+                    .frame(width: 84, alignment: .leading)
+                Text(record.title).font(Theme.font(17, .medium))
+                if record.slot >= Store.extraSlotBase {
+                    DashTag("Extra")
                 }
-                if open {
+                Spacer()
+                DashStatus(status: record.status)
+                if let redo {
+                    Button(action: redo) { DashKeyLabel(record.status == .done ? "Redo" : "Do it now") }
+                        .buttonStyle(.dashKey())
+                }
+                Button { open.toggle() } label: { DashKeyIcon(open ? "chevron.up" : "chevron.down") }
+                    .buttonStyle(.dashKey())
+                    .accessibilityLabel(open ? "Hide details" : "Show details")
+            }
+            if open {
+                VStack(alignment: .leading, spacing: 6) {
                     if let items = record.items ?? planned?.session.itemLines, !items.isEmpty {
-                        ForEach(items, id: \.self) { Text($0).padding(.leading, 92) }
+                        ForEach(items, id: \.self) { Text($0) }
                     } else {
-                        Text("No exercise details saved for this session.").foregroundStyle(.secondary).padding(.leading, 92)
+                        Text("No exercise details saved for this session.").foregroundStyle(Theme.soft)
                     }
-                    if let r = record.rating { Text("Felt: \(r.label)").foregroundStyle(.secondary).padding(.leading, 92) }
-                    ForEach(record.feedback ?? [], id: \.exerciseID) { Text($0.summary).foregroundStyle(.secondary).padding(.leading, 92) }
-                    if let reason = record.reason { Text("Reason: \(reason)").foregroundStyle(.secondary).padding(.leading, 92) }
+                    if let r = record.rating { Text("Felt: \(r.label)").foregroundStyle(Theme.soft) }
+                    ForEach(record.feedback ?? [], id: \.exerciseID) { Text($0.summary).foregroundStyle(Theme.soft) }
+                    if let reason = record.reason { Text("Reason: \(reason)").foregroundStyle(Theme.soft) }
                 }
+                .font(Theme.font(15))
+                .padding(.leading, 98)
             }
         }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .card(padding: 14, radius: 14)
     }
 }

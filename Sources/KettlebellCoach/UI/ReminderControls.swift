@@ -7,18 +7,24 @@ struct PauseControls: View {
     var body: some View {
         if let until = store.settings.pausedUntil, Date() < until {
             HStack {
-                Label(Self.pausedText(until), systemImage: "pause.circle.fill").foregroundStyle(.orange)
+                Label(Self.pausedText(until), systemImage: "pause.circle.fill").font(Theme.font(15, .medium))
                 Spacer()
-                Button("Resume") { store.updateSettings { $0.pausedUntil = nil } }
+                Button { store.updateSettings { $0.pausedUntil = nil } } label: { DashKeyLabel("Resume") }
+                    .buttonStyle(.dashKey())
             }
         } else {
-            Menu("Pause reminders") {
+            Menu {
                 Button("For 1 hour") { pause(Date().addingTimeInterval(3600)) }
                 Button("For the rest of today") {
                     pause(Calendar.current.date(byAdding: .day, value: 1, to: Calendar.current.startOfDay(for: Date()))!)
                 }
                 Button("Until I turn them back on") { pause(.distantFuture) }
+            } label: {
+                DashKeyLabel("Pause reminders")
             }
+            .menuStyle(.button)
+            .buttonStyle(.dashKey())
+            .menuIndicator(.hidden)
             .fixedSize()
         }
     }
@@ -41,23 +47,26 @@ struct ExactTimesEditor: View {
 
     var body: some View {
         let times = store.settings.slotTimes
-        VStack(alignment: .leading, spacing: 10) {
+        VStack(alignment: .leading, spacing: 12) {
             FlowRow(spacing: 8) {
                 ForEach(times, id: \.self) { t in
                     HStack(spacing: 6) {
-                        Text(Settings.timeText(t)).monospacedDigit()
-                        Button { remove(t) } label: { Image(systemName: "xmark.circle.fill") }
+                        Text(Settings.timeText(t)).font(Theme.font(15, .medium).monospacedDigit())
+                        Button { remove(t) } label: { Image(systemName: "xmark.circle.fill").foregroundStyle(Theme.soft) }
                             .buttonStyle(.plain)
                             .accessibilityLabel("Remove \(Settings.timeText(t))")
                     }
                     .padding(.horizontal, 10).padding(.vertical, 5)
-                    .background(Color.secondary.opacity(0.15), in: Capsule())
+                    .background(Theme.key, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+                    .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous).stroke(Theme.soft.opacity(0.6), lineWidth: 1))
                 }
             }
             HStack {
                 DatePicker("Add a time", selection: $newTime, displayedComponents: .hourAndMinute)
                     .fixedSize()
-                Button("Add", action: add).disabled(times.count >= Settings.maxSlots)
+                Button(action: add) { DashKeyLabel("Add") }
+                    .buttonStyle(.dashKey())
+                    .disabled(times.count >= Settings.maxSlots)
             }
         }
     }

@@ -10,22 +10,21 @@ struct BellPicker: View {
     var body: some View {
         let unit = equipment.unit
         let sizes = Array(Set(Equipment.commonSizes(unit) + equipment.bells)).sorted()
-        VStack(alignment: .leading, spacing: 10) {
-            Text("Tap the bells you have").font(.subheadline.bold())
-            FlowRow(spacing: 8) {
+        VStack(alignment: .leading, spacing: 12) {
+            Caps("Tap the bells you have")
+            FlowRow(spacing: 10) {
                 ForEach(sizes, id: \.self) { w in
                     let owned = equipment.bells.contains(w)
                     Button { toggle(w) } label: {
                         Text(Self.format(w, unit))
-                            .font(.callout.weight(owned ? .bold : .regular))
-                            .padding(.horizontal, 12).padding(.vertical, 6)
-                            .background(owned ? Color.orange : Color.secondary.opacity(0.15), in: Capsule())
-                            .foregroundStyle(owned ? Color.black : Color.primary)
+                            .font(Theme.font(15, .medium).monospacedDigit())
+                            .padding(.horizontal, -2)
                     }
-                    .buttonStyle(.plain)
+                    .buttonStyle(.dashKey(owned ? .ink : .plain))
                     .accessibilityLabel("\(Self.format(w, unit)) bell")
                     .accessibilityAddTraits(owned ? .isSelected : [])
                 }
+                .padding(.bottom, 4)
             }
             HStack {
                 TextField("Other weight", text: $other, prompt: Text("Other weight"))
@@ -33,8 +32,10 @@ struct BellPicker: View {
                     .textFieldStyle(.roundedBorder)
                     .frame(width: 130)
                     .onSubmit(addOther)
-                Text(unit.rawValue).foregroundStyle(.secondary)
-                Button("Add", action: addOther).disabled(parsedOther == nil)
+                Text(unit.rawValue).foregroundStyle(Theme.soft)
+                Button(action: addOther) { DashKeyLabel("Add") }
+                    .buttonStyle(.dashKey())
+                    .disabled(parsedOther == nil)
             }
         }
     }
