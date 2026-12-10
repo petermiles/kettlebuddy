@@ -3,152 +3,418 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Kettlebell Buddy</title>
-<meta name="description" content="A Mac menu bar app that reminds you to do a few minutes of kettlebell work during the day, and teaches you how. Free and open source.">
-<meta property="og:title" content="Kettlebell Buddy">
-<meta property="og:description" content="A Mac menu bar app that reminds you to do a few minutes of kettlebell work during the day, and teaches you how.">
-<meta property="og:image" content="https://petermiles.github.io/kettlebuddy/media/prompt.webp">
+<title>kettlebell buddy, for mac</title>
+<meta name="description" content="A little Mac app that taps you on the shoulder every hour and walks you through a short kettlebell session, even if you've never held a kettlebell. Free.">
+<meta property="og:title" content="kettlebell buddy, for mac">
+<meta property="og:description" content="Five minutes of kettlebell, every hour you're at your desk. Free.">
+<meta property="og:image" content="https://petermiles.github.io/kettlebuddy/media/kettlebell.webp">
 <link rel="icon" href="media/icon.png">
+<link rel="preload" href="fonts/albert-sans-latin.woff2" as="font" type="font/woff2" crossorigin>
 <style>
+  @font-face {
+    font-family: "Albert Sans";
+    font-style: normal;
+    font-weight: 100 900;
+    font-display: swap;
+    src: url("fonts/albert-sans-latin.woff2") format("woff2");
+    unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+  }
   :root {
-    --paper: #fbfaf7;
-    --ink: #1f1e1b;
-    --soft: #6b675f;
-    --rule: #e3dfd6;
-    --link: #a3470c;
+    --ground: #ededeb;
+    --ink: #141414;
+    --soft: #5c5c58;
+    --hair: #c6c6c1;
+    --key: #f7f7f5;
+    --signal: #ff5a00;
+    --screen: #0d0d0d;
+    --face: "Albert Sans", "Helvetica Neue", Arial, sans-serif;
   }
   * { box-sizing: border-box; }
+  html { background: var(--ground); }
   body {
     margin: 0;
-    background: var(--paper);
     color: var(--ink);
-    font: 19px/1.6 Charter, "Bitstream Charter", "Iowan Old Style", Georgia, serif;
+    font: 300 19px/1.5 var(--face);
+    font-feature-settings: "tnum" 1;
+    -webkit-font-smoothing: antialiased;
   }
-  main { max-width: 700px; margin: 0 auto; padding: 56px 22px 40px; }
-  a { color: var(--link); text-underline-offset: 2px; }
-  img, video { display: block; max-width: 100%; height: auto; }
+  ::selection { background: var(--signal); color: var(--ink); }
+  a { color: inherit; text-decoration-thickness: 1px; text-underline-offset: 3px; }
+  a:focus-visible, button:focus-visible { outline: 2px solid var(--signal); outline-offset: 3px; }
+  img { display: block; max-width: 100%; height: auto; }
+  .caps { font-size: 12px; font-weight: 350; letter-spacing: 0.03em; text-transform: uppercase; line-height: 1.6; }
 
-  .title { display: flex; align-items: center; gap: 14px; margin-bottom: 18px; }
-  .title img { width: 56px; height: 56px; }
-  h1 { font-size: 34px; line-height: 1.1; margin: 0; letter-spacing: -0.01em; }
-  h2 { font-size: 24px; line-height: 1.25; margin: 56px 0 10px; }
-  p, ol { margin: 0 0 16px; }
-  ol { padding-left: 1.3em; }
-  li { margin-bottom: 8px; }
-
-  .download { margin: 24px 0 34px; font-family: -apple-system, BlinkMacSystemFont, "Helvetica Neue", sans-serif; font-size: 15px; color: var(--soft); }
-  .download a.get {
-    display: inline-block; background: var(--ink); color: var(--paper); text-decoration: none;
-    padding: 10px 16px; border-radius: 6px; font-weight: 600; margin-right: 12px;
+  nav.bar {
+    display: flex; align-items: center; justify-content: space-between;
+    padding: 18px 32px; font-size: 15px; font-weight: 400;
   }
-  .download a.get:hover { background: #000; }
+  nav.bar .links { display: flex; gap: 26px; }
+  nav.bar a { text-decoration: none; color: var(--soft); }
+  nav.bar a:hover { color: var(--ink); }
+  nav.bar .home { color: var(--ink); }
 
-  figure { margin: 26px 0 30px; }
-  figure img, video { border: 1px solid var(--rule); border-radius: 6px; background: #111; }
-  figcaption { font-size: 15.5px; color: var(--soft); margin-top: 8px; font-style: italic; }
-  figure.narrow img { max-width: min(100%, 360px); }
+  /* First viewport: the name, what it does, the key to press, and the bell. */
+  .hero { position: relative; height: max(760px, calc(100svh - 58px)); overflow: clip; text-align: center; padding: 6vh 24px 0; }
+  .name { font-size: 64px; font-weight: 300; letter-spacing: -0.02em; margin: 0; display: inline-flex; align-items: center; gap: 12px; }
+  .tag { font-size: 15px; font-weight: 400; letter-spacing: 0; border: 1px solid var(--ink); border-radius: 5px; padding: 1px 7px 2px; position: relative; top: -14px; }
+  .hero h1 { font-size: 44px; font-weight: 300; letter-spacing: -0.015em; line-height: 1.12; margin: 22px auto 26px; max-width: 900px; text-wrap: balance; }
+  .hero .story { font-size: 21px; max-width: 700px; margin: 0 auto 28px; }
+  .hero .caps { color: var(--soft); margin: 0 0 30px; }
+  .feats { list-style: none; padding: 0; }
+  /* The download is an orange key, built like the hour keys below. */
+  .get {
+    display: inline-flex; align-items: baseline; gap: 10px; text-decoration: none;
+    background: var(--signal); color: var(--ink); font-size: 21px; font-weight: 500;
+    padding: 16px 28px 18px; border-radius: 16px;
+    box-shadow: inset 0 -3px 0 rgba(0, 0, 0, 0.16), 0 1px 0 rgba(0, 0, 0, 0.2), 0 8px 16px -10px rgba(0, 0, 0, 0.5);
+    transition: transform 90ms ease-out, box-shadow 90ms ease-out;
+  }
+  .get small { font-size: 14px; font-weight: 400; }
+  .get:active { transform: translateY(2px); box-shadow: inset 0 -1px 0 rgba(0, 0, 0, 0.16), 0 0 0 rgba(0, 0, 0, 0.2), 0 3px 8px -6px rgba(0, 0, 0, 0.5); }
+  .hero .fine { font-size: 14px; color: var(--soft); margin-top: 14px; font-weight: 400; }
+  .bell-stage { position: absolute; inset: 0; overflow: hidden; pointer-events: none; }
+  .bell {
+    position: absolute; left: calc(50% + 300px); top: calc(100% - 540px); width: 660px;
+    transform: rotate(-14deg); transform-origin: 60% 30%;
+    animation: lift 1100ms cubic-bezier(0.16, 1, 0.3, 1) both 150ms;
+  }
+  @keyframes lift { from { transform: translateY(120px) rotate(-4deg); opacity: 0; } to { transform: rotate(-14deg); opacity: 1; } }
+  .bell-note { position: absolute; left: max(32px, calc(50% - 600px)); bottom: 34px; text-align: left; max-width: 260px; color: var(--soft); }
 
-  code, pre { font: 15px/1.5 ui-monospace, "SF Mono", Menlo, monospace; }
-  code { background: #efece4; padding: 1px 5px; border-radius: 4px; }
-  pre { background: #efece4; padding: 14px 16px; border-radius: 6px; overflow-x: auto; margin: 0 0 16px; }
-  pre code { background: none; padding: 0; }
-  .aside { font-size: 16.5px; color: var(--soft); }
+  section { padding: 120px 24px 0; }
+  .wrap { max-width: 1180px; margin: 0 auto; }
+  h2 { font-size: 40px; font-weight: 300; letter-spacing: -0.015em; line-height: 1.15; margin: 0 0 14px; text-align: center; text-wrap: balance; }
+  .lead { max-width: 640px; margin: 0 auto 48px; text-align: center; font-size: 20px; }
 
-  footer { border-top: 1px solid var(--rule); margin-top: 56px; padding-top: 18px; font-size: 15.5px; color: var(--soft); }
+  /* The hour row: one key per reminder, like a synth's step keys. */
+  .keys { display: grid; grid-template-columns: repeat(8, 1fr); gap: 14px; max-width: 960px; margin: 0 auto; }
+  .k {
+    appearance: none; border: 0; cursor: pointer; font: inherit; color: var(--ink);
+    aspect-ratio: 1; border-radius: 16px; background: var(--key); position: relative;
+    box-shadow: inset 0 -3px 0 rgba(0, 0, 0, 0.07), 0 1px 0 rgba(0, 0, 0, 0.12), 0 8px 16px -10px rgba(0, 0, 0, 0.35);
+    display: grid; place-items: center; transition: transform 90ms ease-out, box-shadow 90ms ease-out;
+  }
+  .k .n { font-size: 34px; font-weight: 300; }
+  .k .h { position: absolute; bottom: 9px; font-size: 11.5px; letter-spacing: 0.06em; color: var(--soft); text-transform: uppercase; }
+  .k::before { content: ""; position: absolute; top: 10px; width: 7px; height: 7px; border-radius: 50%; background: var(--hair); }
+  .k[data-kind="strength"]::before { background: var(--ink); }
+  .k[data-kind="skill"]::before { background: transparent; box-shadow: inset 0 0 0 1.5px var(--ink); }
+  .k:active { transform: translateY(2px); box-shadow: inset 0 -1px 0 rgba(0, 0, 0, 0.07), 0 0 0 rgba(0, 0, 0, 0.12), 0 3px 8px -6px rgba(0, 0, 0, 0.35); }
+  .k[aria-pressed="true"] { background: var(--signal); }
+  .k[aria-pressed="true"] .h { color: var(--ink); }
+  .legend { display: flex; gap: 22px; justify-content: center; margin: 18px 0 0; color: var(--soft); }
+  .legend span::before { content: ""; display: inline-block; width: 7px; height: 7px; border-radius: 50%; margin-right: 7px; vertical-align: 1px; }
+  .legend .s::before { background: var(--ink); }
+  .legend .m::before { background: var(--hair); }
+  .legend .p::before { box-shadow: inset 0 0 0 1.5px var(--ink); }
+
+  .screen {
+    max-width: 960px; margin: 22px auto 0; background: var(--screen); color: #f2f2ef; border-radius: 18px;
+    padding: 26px 30px 28px; display: grid; grid-template-columns: 220px 1fr; gap: 10px 30px; min-height: 210px;
+    box-shadow: inset 0 0 0 1px #000, inset 0 2px 10px rgba(255, 255, 255, 0.04);
+  }
+  .screen .time { font-size: 64px; font-weight: 200; line-height: 1; letter-spacing: -0.02em; }
+  .screen .meta { color: #a8a8a2; margin-top: 10px; }
+  .screen .meta b { color: var(--signal); font-weight: 400; }
+  .screen h3 { margin: 0 0 10px; font-size: 28px; font-weight: 300; }
+  .screen ol { margin: 0; padding: 0; list-style: none; counter-reset: m; }
+  .screen li { counter-increment: m; padding: 7px 0; border-top: 1px solid #2a2a28; display: flex; gap: 14px; }
+  .screen li::before { content: counter(m); color: var(--signal); width: 14px; }
+  .screen .note { grid-column: 2; color: #a8a8a2; font-size: 15px; margin-top: 6px; }
+  .after { text-align: center; color: var(--soft); max-width: 640px; margin: 22px auto 0; font-size: 16px; }
+
+  /* Annotated product shots: hairline leaders from tiny captions to the part they name. */
+  .anno { position: relative; max-width: 1180px; margin: 0 auto; aspect-ratio: 100 / 50; }
+  .anno > img { position: absolute; left: 15%; top: 5%; width: 70%; border-radius: 12px; box-shadow: 0 30px 60px -30px rgba(0, 0, 0, 0.45), 0 0 0 1px rgba(0, 0, 0, 0.08); }
+  .anno .dot { position: absolute; width: 9px; height: 9px; margin: -4.5px 0 0 -4.5px; border-radius: 50%; background: var(--signal); box-shadow: 0 0 0 1px var(--ink); }
+  .anno svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; pointer-events: none; }
+  .anno svg line { stroke: var(--ink); stroke-width: 1; vector-effect: non-scaling-stroke; }
+  .anno svg line.u { stroke: var(--ground); stroke-width: 3; }
+  .anno svg circle { fill: var(--signal); stroke: var(--ink); stroke-width: 1; vector-effect: non-scaling-stroke; }
+  .anno .c { position: absolute; width: 13%; }
+  .anno .c.r { text-align: left; }
+  .anno .c.l { text-align: right; }
+
+  .pair { display: grid; grid-template-columns: 0.62fr 1fr; gap: 40px; align-items: center; max-width: 1080px; margin: 0 auto; }
+  .pair figure { margin: 0; }
+  .pair img { border-radius: 12px; box-shadow: 0 30px 60px -30px rgba(0, 0, 0, 0.45), 0 0 0 1px rgba(0, 0, 0, 0.08); }
+  .pair figcaption { margin-top: 14px; color: var(--soft); }
+
+  /* Spec sheet. */
+  .specs { max-width: 960px; margin: 0 auto; display: grid; grid-template-columns: 1fr 1fr; column-gap: 56px; }
+  .specs div { display: grid; grid-template-columns: 170px 1fr; gap: 16px; padding: 13px 0; border-top: 1px solid var(--hair); }
+  .specs dt { color: var(--soft); padding-top: 4px; }
+  .specs dd { margin: 0; font-size: 17px; }
+
+  .steps { max-width: 760px; margin: 0 auto; padding: 0; list-style: none; counter-reset: s; }
+  .steps li { counter-increment: s; display: grid; grid-template-columns: 56px 1fr; gap: 18px; align-items: baseline; padding: 18px 0; border-top: 1px solid var(--hair); font-size: 20px; }
+  .steps li::before { content: counter(s); font-size: 44px; font-weight: 200; line-height: 1; }
+  .steps code { font: 400 15px/1.5 ui-monospace, "SF Mono", Menlo, monospace; background: var(--key); padding: 2px 6px; border-radius: 6px; }
+  .again { text-align: center; margin-top: 40px; }
+  .steps li > span { min-width: 0; }
+  .prompt {
+    max-width: 760px; margin: 0 auto; padding: 22px 24px 20px; background: var(--screen); color: #f2f2ef;
+    border-radius: 18px; display: grid; gap: 16px; justify-items: start;
+  }
+  .prompt p { margin: 0; font: 400 15.5px/1.6 ui-monospace, "SF Mono", Menlo, monospace; }
+  .or { text-align: center; color: var(--soft); margin: 44px 0 6px; }
+  .cmd {
+    display: flex; align-items: center; gap: 14px; margin-top: 12px; padding: 14px 14px 14px 20px;
+    background: var(--screen); border-radius: 16px; color: #f2f2ef;
+  }
+  .cmd code { flex: 1; background: none; color: inherit; padding: 0; overflow-x: auto; white-space: nowrap; font-size: 15px; }
+  .copy {
+    appearance: none; border: 0; cursor: pointer; font: 500 15px/1 var(--face); color: var(--ink);
+    background: var(--signal); padding: 11px 18px 13px; border-radius: 12px;
+    box-shadow: inset 0 -3px 0 rgba(0, 0, 0, 0.16), 0 1px 0 rgba(0, 0, 0, 0.3);
+  }
+  .copy:active { transform: translateY(2px); box-shadow: inset 0 -1px 0 rgba(0, 0, 0, 0.16); }
+  kbd { font: 400 14px/1 var(--face); background: var(--key); border-radius: 6px; padding: 3px 7px 4px; box-shadow: inset 0 -2px 0 rgba(0, 0, 0, 0.1), 0 1px 0 rgba(0, 0, 0, 0.15); }
+  details.manual { max-width: 760px; margin: 34px auto 0; }
+  details.manual summary { cursor: pointer; color: var(--soft); font-size: 17px; list-style: none; text-align: center; }
+  details.manual summary::-webkit-details-marker { display: none; }
+  details.manual summary::after { content: " +"; }
+  details.manual[open] summary::after { content: " −"; }
+  details.manual[open] summary { margin-bottom: 18px; }
+
+  footer { margin-top: 140px; padding: 26px 32px 36px; display: flex; justify-content: space-between; gap: 20px; flex-wrap: wrap; color: var(--soft); font-size: 15px; font-weight: 400; border-top: 1px solid var(--hair); }
+
+  @media (max-width: 1000px) {
+    .anno { aspect-ratio: auto; }
+    .anno > img { position: static; width: 100%; }
+    .anno .dot { display: none; }
+    .anno svg { display: none; }
+    .anno .c { position: static; width: auto; text-align: left !important; padding: 12px 0 0; border-top: 1px solid var(--hair); margin-top: 12px; }
+  }
+  @media (max-width: 760px) {
+    nav.bar { padding: 14px 18px; }
+    nav.bar .links a.opt { display: none; }
+    .hero { padding-top: 26px; height: auto; padding-bottom: 250px; }
+    .name { font-size: 38px; white-space: nowrap; gap: 8px; }
+    .tag { top: -9px; }
+    .hero h1 { font-size: 27px; margin: 14px auto 16px; }
+    .hero .story { font-size: 16.5px; margin-bottom: 20px; }
+    .bell { width: 320px; left: calc(50% + 20px); top: calc(100% - 260px); }
+    .bell-note { left: 18px; bottom: 24px; max-width: 170px; }
+    section { padding-top: 88px; }
+    h2 { font-size: 30px; }
+    .keys { grid-template-columns: repeat(4, 1fr); gap: 10px; }
+    .k .n { font-size: 28px; }
+    .screen { grid-template-columns: 1fr; padding: 22px; }
+    .screen .note { grid-column: 1; }
+    .screen .time { font-size: 48px; }
+    .pair { grid-template-columns: 1fr; }
+    .specs { grid-template-columns: 1fr; }
+    .specs div { grid-template-columns: 130px 1fr; }
+    .steps li { font-size: 18px; grid-template-columns: 40px 1fr; }
+    .steps li::before { font-size: 34px; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .bell { animation: none; }
+    .k, .get { transition: none; }
+  }
 </style>
 </head>
 <body>
-<main>
-  <div class="title">
-    <img src="media/icon.png" alt="">
-    <h1>Kettlebell Buddy</h1>
-  </div>
+<nav class="bar" aria-label="site">
+  <a class="home" href="#top">kettlebell buddy</a>
+  <span class="links">
+    <a class="opt" href="#day">your day</a>
+    <a class="opt" href="#coach">coaching</a>
+    <a class="opt" href="#checkin">check-in</a>
+    <a class="opt" href="#specs">specs</a>
+    <a href="#install">install</a>
+    <a href="https://github.com/petermiles/kettlebuddy">github</a>
+  </span>
+</nav>
 
-  <p>A Mac menu bar app that reminds you to get up and do a few minutes of kettlebell work during the day. If you've never used a kettlebell, it teaches you: every move has a 3D demo you can rotate and slow down, a short video, and cues read out loud while you work.</p>
-  <p>It's free and open source, and runs on macOS 14 or later on Apple silicon and Intel Macs.</p>
+<main id="top">
+  <header class="hero">
+    <p class="name">kettlebell buddy <span class="tag">for mac</span></p>
+    <h1>five minutes of kettlebell, every hour you're at your desk.</h1>
+    <p class="story">i made a little mac app that taps you on the shoulder every hour and walks you through a short kettlebell session. never held a kettlebell? fine. every move has a 3d figure you can spin around and slow down, a short video, and cues read out loud while you work. it checks in with you each morning, works around whatever hurts, down to which side, and steps up the weight or reps when you say things got easy. did i mention it's free?</p>
+    <ul class="caps feats"><li>55 moves with 3d demos and video</li><li>sessions of 2 to 5 minutes</li><li>a check-in that knows left from right</li><li>free and open source</li></ul>
+    <a class="get" id="download" href="https://github.com/petermiles/kettlebuddy/releases/latest">download for mac <small id="version"></small></a>
+    <p class="fine">macos 14 or later · apple silicon and intel · free · <a href="#install">or let your ai assistant install it</a></p>
+    <div class="bell-stage"><img class="bell" src="media/kettlebell.webp" alt="A black cast-iron kettlebell" width="1206" height="1646"></div>
+    <p class="bell-note caps">bell not included. any bell works, in lb or kg.</p>
+  </header>
 
-  <div class="download">
-    <a class="get" id="download" href="https://github.com/petermiles/kettlebuddy/releases/latest">Download for Mac</a>
-    <span id="released"></span>
-    <a href="https://github.com/petermiles/kettlebuddy">Source on GitHub</a>
-  </div>
+  <section id="day">
+    <div class="wrap">
+      <h2>your day, one key per hour.</h2>
+      <p class="lead">by default it nudges you every hour from 9 to 5 on weekdays. press a key to see what that hour holds. you can change the days, the gap between sessions, or pick exact times.</p>
+      <div class="keys" role="group" aria-label="today's sessions by hour">
+        <button class="k" data-slot="0" data-kind="mobility" aria-pressed="false"><span class="n">9</span><span class="h">am</span></button>
+        <button class="k" data-slot="1" data-kind="strength" aria-pressed="true"><span class="n">10</span><span class="h">am</span></button>
+        <button class="k" data-slot="2" data-kind="skill" aria-pressed="false"><span class="n">11</span><span class="h">am</span></button>
+        <button class="k" data-slot="3" data-kind="mobility" aria-pressed="false"><span class="n">12</span><span class="h">pm</span></button>
+        <button class="k" data-slot="4" data-kind="strength" aria-pressed="false"><span class="n">1</span><span class="h">pm</span></button>
+        <button class="k" data-slot="5" data-kind="skill" aria-pressed="false"><span class="n">2</span><span class="h">pm</span></button>
+        <button class="k" data-slot="6" data-kind="mobility" aria-pressed="false"><span class="n">3</span><span class="h">pm</span></button>
+        <button class="k" data-slot="7" data-kind="strength" aria-pressed="false"><span class="n">4</span><span class="h">pm</span></button>
+      </div>
+      <p class="legend caps"><span class="s">strength</span><span class="p">practice</span><span class="m">mobility</span></p>
+      <div class="screen" aria-live="polite">
+        <div>
+          <div class="time" id="s-time">10:00</div>
+          <div class="meta caps" id="s-meta"><b>strength</b> · about 5 min</div>
+        </div>
+        <div>
+          <h3 id="s-title">deadlifts + squats</h3>
+          <ol id="s-moves"><li>kettlebell deadlift</li><li>goblet squat to a chair</li></ol>
+        </div>
+        <p class="note" id="s-note">from week 3 the deadlift becomes the two-hand swing. each strength session also gets one move you already know, rotating daily.</p>
+      </div>
+      <p class="after">a notification comes first. ignore it for a few minutes and the session window opens, without stealing focus from whatever you're doing. start, snooze, minimize it to the dock, or skip it and say why.</p>
+    </div>
+  </section>
 
-  <video controls preload="none" poster="media/tour-poster.webp" playsinline>
-    <source src="media/tour.mp4" type="video/mp4">
-  </video>
+  <section id="coach">
+    <div class="wrap">
+      <h2>it shows you how.</h2>
+      <p class="lead">each set comes with a demo, a timer and cues read out loud, so you can look up from the screen and just move.</p>
+      <div class="anno">
+        <img src="media/coach.webp" alt="The session window during a set of two-hand kettlebell swings" width="1400" height="883" loading="lazy">
+        <svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
+          <line class="u" x1="13" y1="35" x2="35" y2="37"/><line x1="13" y1="35" x2="35" y2="37"/>
+          <line class="u" x1="13" y1="84" x2="18.7" y2="87.7"/><line x1="13" y1="84" x2="18.7" y2="87.7"/>
+          <line class="u" x1="87" y1="12" x2="54.4" y2="24.3"/><line x1="87" y1="12" x2="54.4" y2="24.3"/>
+          <line class="u" x1="87" y1="30" x2="82.5" y2="25"/><line x1="87" y1="30" x2="82.5" y2="25"/>
+          <line class="u" x1="87" y1="48" x2="82.5" y2="44.5"/><line x1="87" y1="48" x2="82.5" y2="44.5"/>
+        </svg>
+        <i class="dot" style="left:35%;top:37%"></i>
+        <i class="dot" style="left:18.7%;top:87.7%"></i>
+        <i class="dot" style="left:54.4%;top:24.3%"></i>
+        <i class="dot" style="left:82.5%;top:25%"></i>
+        <i class="dot" style="left:82.5%;top:44.5%"></i>
+        <p class="c l caps" style="left:0;top:31%">3d figure. drag to turn it, play it at half or quarter speed.</p>
+        <p class="c l caps" style="left:0;top:80%">real-person video and photos, one tap away.</p>
+        <p class="c r caps" style="left:87%;top:8%">set and reps, big enough to read across the room.</p>
+        <p class="c r caps" style="left:87%;top:26%">countdown for every set and rest.</p>
+        <p class="c r caps" style="left:87%;top:44%">cues, also read out loud. common mistakes and safety notes under details.</p>
+      </div>
+      <p class="after">55 moves, from chin tucks to swings. beginners start with the basics, and the swing comes in at week 3. after each session you rate every move; too easy or too hard changes the weight, the reps, or both next time.</p>
+    </div>
+  </section>
 
-  <h2>What a day looks like</h2>
-  <p>By default you get a reminder every hour from 9 to 5 on weekdays. You can change the days, the interval, or list exact times instead. A notification comes first, and if you don't respond within a few minutes the session window opens. It's an ordinary window and won't take focus from whatever you're doing. Start it, snooze it, minimize it to the Dock, or skip it and say why.</p>
-  <figure>
-    <img src="media/prompt.webp" alt="Session reminder listing a deadlift and a goblet squat, with a diagram of which plates to keep on the bell" loading="lazy" width="1400" height="883">
-    <figcaption>A reminder. It lists what's in the session and which plates to leave on the bell.</figcaption>
-  </figure>
-  <p>Sessions take 2 to 5 minutes: kettlebell strength work, upper-back and neck mobility, leg mobility, or technique practice. During a set, the rep count and countdown are big enough to read from across the room.</p>
-  <figure>
-    <img src="media/coach.webp" alt="A set of two-hand kettlebell swings with the 3D mannequin and a countdown ring" loading="lazy" width="1400" height="883">
-    <figcaption>Two-hand swings, with the 3D demo on the left.</figcaption>
-  </figure>
-  <p>Beginners start with the fundamentals, and swings come in at week 3. After a session you rate each move. Mark one "too easy" or "too hard" and choose whether the weight, the reps or both change next time.</p>
-  <figure>
-    <img src="media/today.webp" alt="The Today tab with the day's sessions and on-demand workouts" loading="lazy" width="1400" height="1101">
-    <figcaption>The dashboard's Today tab: the day's plan, how each session went, and workouts you can start any time.</figcaption>
-  </figure>
-  <p>All 55 moves are in the library, with the muscles they work, step-by-step cues, common mistakes and safety notes.</p>
+  <section id="checkin">
+    <div class="wrap">
+      <h2>tell it where it hurts. and which side.</h2>
+      <p class="lead">the first session of the day starts with a quick check-in. click where it hurts, on the side that hurts, and the day's plan changes to match: lighter weights, different moves, or mobility only.</p>
+      <div class="pair">
+        <figure>
+          <img src="media/checkin-sides.webp" alt="The check-in body map with a mild right shoulder and a moderate left knee" width="620" height="860" loading="lazy">
+          <figcaption class="caps">r and l on every figure. click again to make it worse.</figcaption>
+        </figure>
+        <figure>
+          <img src="media/one-side.webp" alt="A row and carry session planned for the left side only" width="1400" height="875" loading="lazy">
+          <figcaption class="caps">sore right shoulder: rows and carries on the left only.</figcaption>
+        </figure>
+      </div>
+      <p class="after">not medical advice. if something hurts sharply, goes numb or tingles, stop and see a professional.</p>
+    </div>
+  </section>
 
-  <h2>If something hurts</h2>
-  <p>The first session of the day starts with a check-in. Click where it hurts on a body map, on the side that hurts, and click again to make it worse. The day's plan changes to match: lighter weights, different moves, or mobility only.</p>
-  <figure class="narrow">
-    <img src="media/checkin-sides.webp" alt="Check-in body map with a mildly sore right shoulder and a moderately sore left knee" loading="lazy" width="620" height="860">
-    <figcaption>R and L are marked on each figure, since the front view faces you.</figcaption>
-  </figure>
-  <p>Pain on one side changes moves that work one side at a time. With a sore right shoulder, rows and carries are done with the left arm only. If one side is just a little sore, stretches for that area get an extra set on that side.</p>
-  <figure>
-    <img src="media/one-side.webp" alt="Row and carry session planned for the left side only because of right shoulder pain" loading="lazy" width="1400" height="875">
-    <figcaption>The same session with a sore right shoulder.</figcaption>
-  </figure>
-  <p class="aside">None of this is medical advice. Start light, learn the hinge before the swing, and see a professional if something hurts sharply, goes numb or tingles.</p>
+  <section id="specs">
+    <div class="wrap">
+      <h2>specifications.</h2>
+      <p class="lead">the short version.</p>
+      <dl class="specs">
+        <div><dt class="caps">system</dt><dd>macOS 14 or later</dd></div>
+        <div><dt class="caps">chips</dt><dd>apple silicon and intel</dd></div>
+        <div><dt class="caps">sessions</dt><dd>2 to 5 minutes: strength, mobility, technique</dd></div>
+        <div><dt class="caps">schedule</dt><dd>every hour 9 to 5 on weekdays, or any interval or exact times</dd></div>
+        <div><dt class="caps">library</dt><dd>55 moves, each with a 3d demo, video, cues and a muscle map</dd></div>
+        <div><dt class="caps">program</dt><dd>basics first, swings from week 3, weight and reps follow your ratings</dd></div>
+        <div><dt class="caps">bells</dt><dd>yes4all 7.8–40 lb adjustable, or any bells you own in lb or kg</dd></div>
+        <div><dt class="caps">reminders</dt><dd>notification first, then a window that never steals focus</dd></div>
+        <div><dt class="caps">your data</dt><dd>stays on your mac; finished sessions can go to apple health through your own icloud drive</dd></div>
+        <div><dt class="caps">network</dt><dd>only to check github for updates</dd></div>
+        <div><dt class="caps">updates</dt><dd>from 1.4.0 on, installs new versions itself, between sessions</dd></div>
+        <div><dt class="caps">price</dt><dd>free. open source, mit license</dd></div>
+      </dl>
+    </div>
+  </section>
 
-  <h2>Installing it</h2>
-  <ol>
-    <li>Download the <code>.dmg</code> with the button above, or from the <a href="https://github.com/petermiles/kettlebuddy/releases/latest">latest release</a> under Assets.</li>
-    <li>Open it and drag Kettlebell Buddy onto Applications.</li>
-    <li>Open the app. macOS will say it can't check who made it, because the app isn't signed with an Apple Developer ID. Click Done.</li>
-    <li>Go to System Settings › Privacy &amp; Security, scroll down, click <b>Open Anyway</b> next to Kettlebell Buddy, and confirm.</li>
-    <li>Allow notifications when it asks.</li>
-  </ol>
-  <p>If you'd rather use Terminal, steps 3 and 4 are the same as <code>xattr -dr com.apple.quarantine "/Applications/Kettlebell Buddy.app"</code>.</p>
-  <p>It adds itself to your login items, so it starts when you log in. After that it keeps itself up to date: when a new version comes out, it downloads it, installs it when you're not in the middle of a session, and restarts. Check for Updates… in the app menu does the same thing right away.</p>
-
-  <h2>Your kettlebells</h2>
-  <p>In Plan &amp; settings, pick the Yes4All 7.8–40 lb adjustable bell, and each session shows which plates to keep on. Or tap the separate bells you own, in pounds or kilograms, and it tells you which one to grab and moves you up to the next one as you get stronger.</p>
-
-  <h2>Your data</h2>
-  <p>Your log is stored on your Mac in <code>~/Library/Application Support/KettlebellCoach/</code>. Finished sessions are also written to your own iCloud Drive, for an optional Shortcuts automation that logs them to Apple Health. The app only goes online to check GitHub for updates.</p>
-
-  <h2>Building it yourself</h2>
-  <p>You need macOS 14 or later and a Swift 6 toolchain (Xcode, or just the Command Line Tools).</p>
-<pre><code>git clone https://github.com/petermiles/kettlebuddy.git
-cd kettlebuddy
-make install</code></pre>
-
-  <footer>
-    MIT license. Made by <a href="https://github.com/petermiles">Pete Kincaid</a>. Bug or idea? <a href="https://github.com/petermiles/kettlebuddy/issues">Open an issue</a>.
-  </footer>
+  <section id="install">
+    <div class="wrap">
+      <h2>getting it running.</h2>
+      <p class="lead">easiest: hand this to your ai assistant (claude, chatgpt, codex, cursor…). it installs the app for you, or walks you through it if it can't run things on your mac.</p>
+      <div class="prompt">
+        <p id="ai-prompt">Install the Mac app Kettlebell Buddy for me. If you can run commands on my Mac, run this in a terminal: curl -fsSL https://petermiles.github.io/kettlebuddy/install.sh | sh (it downloads the latest release from github.com/petermiles/kettlebuddy, puts it in Applications and opens it). If you can't run commands, walk me through it one step at a time: open Terminal (Command-Space, type Terminal, press Return), paste that line, press Return. When it's open, remind me to allow notifications and finish the app's short setup.</p>
+        <button class="copy" type="button" data-copy="ai-prompt">copy prompt</button>
+      </div>
+      <p class="or">or do it yourself in terminal, in two steps:</p>
+      <ol class="steps">
+        <li><span>open terminal: press <kbd>⌘</kbd> <kbd>space</kbd>, type terminal, press return.</span></li>
+        <li><span>paste this and press return. then allow notifications when it asks and follow the short setup.
+          <span class="cmd"><code id="oneline">curl -fsSL https://petermiles.github.io/kettlebuddy/install.sh | sh</code><button class="copy" type="button" data-copy="oneline">copy</button></span></span></li>
+      </ol>
+      <details class="manual">
+        <summary>or install it the regular way</summary>
+        <ol class="steps">
+          <li><span>download the <code>.dmg</code> (the orange key) and open it.</span></li>
+          <li><span>drag kettlebell buddy onto applications, then open it from there. macos says it can't check who made it, because it isn't signed with an apple developer id: click done.</span></li>
+          <li><span>open system settings › privacy &amp; security, scroll down, click open anyway next to kettlebell buddy, and confirm.</span></li>
+          <li><span>allow notifications when it asks.</span></li>
+        </ol>
+        <p class="again"><a class="get" href="https://github.com/petermiles/kettlebuddy/releases/latest" data-download>download for mac</a></p>
+      </details>
+      <p class="after">building from source instead? clone the repo and run <code>make install</code>. <a href="https://github.com/petermiles/kettlebuddy/blob/main/docs/install.sh">read the install script</a> before you run it, if you like.</p>
+    </div>
+  </section>
 </main>
 
+<footer>
+  <span>made by pete kincaid. questions? ask me, or <a href="https://github.com/petermiles/kettlebuddy/issues">open an issue</a>.</span>
+  <span><a href="https://github.com/petermiles/kettlebuddy">source</a> · <a href="https://github.com/petermiles/kettlebuddy/releases">releases</a> · mit license</span>
+</footer>
+
 <script>
-  // Link the button straight to the newest disk image, and say when it came out.
+  const slots = [
+    { time: "9:00", kind: "mobility", min: 3, title: "neck reset + legs", moves: ["chin tuck", "shoulder blade squeeze", "a leg stretch, different each day"] },
+    { time: "10:00", kind: "strength", min: 5, title: "deadlifts + squats", moves: ["kettlebell deadlift", "goblet squat to a chair"], note: "from week 3 the deadlift becomes the two-hand swing. each strength session also gets one move you already know, rotating daily." },
+    { time: "11:00", kind: "practice", min: 5, title: "hinge practice", moves: ["hip hinge wall tap", "light kettlebell deadlift"], note: "when you're ready for something new, this slot teaches it: one new move, light weight, few reps." },
+    { time: "12:00", kind: "mobility", min: 3, title: "upper-back opener + legs", moves: ["wall angel", "standing upper-back rotation", "a leg stretch, different each day"] },
+    { time: "1:00", kind: "strength", min: 5, title: "row + carry", moves: ["one-arm row (hand on desk)", "suitcase hold march"], note: "each strength session also gets one move you already know, rotating daily." },
+    { time: "2:00", kind: "practice", min: 5, title: "squat practice", moves: ["goblet squat to a chair, a little lighter"], note: "from week 3 this becomes swing practice." },
+    { time: "3:00", kind: "mobility", min: 3, title: "desk unwind + legs", moves: ["standing cat-cow", "upper trap stretch", "a leg stretch, different each day"] },
+    { time: "4:00", kind: "strength", min: 5, title: "squats + deadlifts", moves: ["goblet squat to a chair", "kettlebell deadlift"], note: "from week 3 the squat becomes the two-hand swing. each strength session also gets one move you already know, rotating daily." },
+  ];
+  const keys = document.querySelectorAll(".k");
+  const show = (i) => {
+    const s = slots[i];
+    keys.forEach((k, n) => k.setAttribute("aria-pressed", String(n === i)));
+    document.getElementById("s-time").textContent = s.time;
+    document.getElementById("s-meta").innerHTML = `<b>${s.kind}</b> · about ${s.min} min`;
+    document.getElementById("s-title").textContent = s.title;
+    document.getElementById("s-moves").innerHTML = s.moves.map((m) => `<li>${m}</li>`).join("");
+    document.getElementById("s-note").textContent = s.note || "";
+  };
+  keys.forEach((k) => k.addEventListener("click", () => show(Number(k.dataset.slot))));
+
+  document.querySelectorAll("[data-copy]").forEach((b) =>
+    b.addEventListener("click", async () => {
+      const text = document.getElementById(b.dataset.copy).textContent;
+      try {
+        await navigator.clipboard.writeText(text);
+        b.textContent = "copied";
+      } catch {
+        b.textContent = "select + ⌘c";
+      }
+      setTimeout(() => (b.textContent = "copy"), 1800);
+    })
+  );
+
+  // Point both download keys at the newest disk image and show its version.
   fetch("https://api.github.com/repos/petermiles/kettlebuddy/releases/latest")
     .then((r) => (r.ok ? r.json() : Promise.reject(r.status)))
     .then((release) => {
       const dmg = release.assets.find((a) => /^KettlebellBuddy-.*\.dmg$/.test(a.name));
       if (!dmg) return;
-      const version = release.tag_name.replace(/^v/, "");
-      const link = document.getElementById("download");
-      link.href = dmg.browser_download_url;
-      link.textContent = `Download ${version}`;
-      const date = new Date(release.published_at).toLocaleDateString("en-US", { month: "long", day: "numeric", year: "numeric" });
-      document.getElementById("released").textContent = `Released ${date} · `;
+      document.querySelectorAll("#download, [data-download]").forEach((a) => (a.href = dmg.browser_download_url));
+      document.getElementById("version").textContent = release.tag_name.replace(/^v/, "");
     })
     .catch(() => {});
 </script>

@@ -31,9 +31,19 @@ On the schedule you set (every hour from 9 to 5 on weekdays by default, or any i
 
 ## Download
 
-Get `KettlebellBuddy-<version>.dmg` from the [latest release](https://github.com/petermiles/kettlebuddy/releases/latest) (macOS 14 or later, Apple silicon and Intel), open it and drag **Kettlebell Buddy** to Applications.
+Easiest: give your AI assistant (Claude, ChatGPT, Codex, Cursor…) this prompt. It installs the app for you, or walks you through it if it can't run commands on your Mac:
 
-The app isn't signed with an Apple Developer ID, so macOS blocks the first launch. To allow it:
+> Install the Mac app Kettlebell Buddy for me. If you can run commands on my Mac, run this in a terminal: curl -fsSL https://petermiles.github.io/kettlebuddy/install.sh | sh (it downloads the latest release from github.com/petermiles/kettlebuddy, puts it in Applications and opens it). If you can't run commands, walk me through it one step at a time: open Terminal (Command-Space, type Terminal, press Return), paste that line, press Return. When it's open, remind me to allow notifications and finish the app's short setup.
+
+The quickest way: open Terminal, paste this and press Return. It downloads the newest release, puts it in Applications and opens it, and because curl doesn't mark files as downloaded from the internet there's no security prompt to click through ([the script](docs/install.sh)):
+
+```sh
+curl -fsSL https://petermiles.github.io/kettlebuddy/install.sh | sh
+```
+
+Or get `KettlebellBuddy-<version>.dmg` from the [latest release](https://github.com/petermiles/kettlebuddy/releases/latest) (macOS 14 or later, Apple silicon and Intel), open it and drag **Kettlebell Buddy** to Applications.
+
+With the `.dmg`, macOS blocks the first launch because the app isn't signed with an Apple Developer ID. To allow it:
 
 1. Open Kettlebell Buddy from Applications and dismiss the warning.
 2. In System Settings › Privacy & Security, scroll down and click **Open Anyway** next to Kettlebell Buddy, then confirm.
