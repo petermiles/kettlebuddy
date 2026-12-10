@@ -8,7 +8,7 @@ web (the GitHub Pages site in `docs/`). The product itself is a native macOS app
 
 ## Users
 
-Pete's coworkers: people at desk jobs on a Mac, mostly not developers, who get the link from Pete. Many have never used a kettlebell. They decide on the page whether to install it, then install it without git or Terminal. (Source: Pete, 2026-12-10.)
+Pete's coworkers: people at desk jobs on a Mac, mostly not developers, who get the link from Pete. Many have never used a kettlebell. They decide on the page whether to install it, then install it without git. Pete (2026-12-10): the simplest install is a prompt they hand to their own AI assistant (Claude, ChatGPT, Codex…), which runs the one-line installer or walks them through it; the Terminal one-liner and the .dmg stay as alternatives.
 
 ## Product Purpose
 

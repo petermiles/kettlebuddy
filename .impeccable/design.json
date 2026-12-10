@@ -1,0 +1,480 @@
+{
+  "schemaVersion": 2,
+  "generatedAt": "2026-12-10T20:13:20+00:00",
+  "title": "Design System: Kettlebell Buddy",
+  "extensions": {
+    "colorMeta": {
+      "ground": {
+        "role": "neutral",
+        "displayName": "Studio Grey",
+        "canonical": "#ededeb",
+        "tonalRamp": [
+          "#282825",
+          "#464641",
+          "#65655c",
+          "#848477",
+          "#a0a096",
+          "#bbbbb5",
+          "#d7d7d3",
+          "#f3f3f2"
+        ]
+      },
+      "ink": {
+        "role": "neutral",
+        "displayName": "Ink",
+        "canonical": "#141414",
+        "tonalRamp": [
+          "#262626",
+          "#434343",
+          "#616161",
+          "#7e7e7e",
+          "#9b9b9b",
+          "#b8b8b8",
+          "#d5d5d5",
+          "#f2f2f2"
+        ]
+      },
+      "soft": {
+        "role": "neutral",
+        "displayName": "Soft Ink",
+        "canonical": "#5c5c58",
+        "tonalRamp": [
+          "#272726",
+          "#454542",
+          "#62625f",
+          "#80807b",
+          "#9d9d99",
+          "#b9b9b7",
+          "#d6d6d4",
+          "#f2f2f2"
+        ]
+      },
+      "hair": {
+        "role": "neutral",
+        "displayName": "Hairline",
+        "canonical": "#c6c6c1",
+        "tonalRamp": [
+          "#272725",
+          "#464641",
+          "#64645d",
+          "#838379",
+          "#9f9f97",
+          "#bbbbb5",
+          "#d6d6d4",
+          "#f3f3f2"
+        ]
+      },
+      "key": {
+        "role": "neutral",
+        "displayName": "Key Cap",
+        "canonical": "#f7f7f5",
+        "tonalRamp": [
+          "#292923",
+          "#49493e",
+          "#6a6a57",
+          "#8b8b70",
+          "#a5a590",
+          "#bfbfb1",
+          "#d9d9d1",
+          "#f3f3f1"
+        ]
+      },
+      "signal": {
+        "role": "primary",
+        "displayName": "Signal Orange",
+        "canonical": "#ff5a00",
+        "tonalRamp": [
+          "#411e0b",
+          "#78340e",
+          "#b5480c",
+          "#f65a05",
+          "#fb7f3b",
+          "#f6a67a",
+          "#f6cbb4",
+          "#fbf0e9"
+        ]
+      },
+      "screen": {
+        "role": "neutral",
+        "displayName": "Display Black",
+        "canonical": "#0d0d0d",
+        "tonalRamp": [
+          "#262626",
+          "#434343",
+          "#616161",
+          "#7e7e7e",
+          "#9b9b9b",
+          "#b8b8b8",
+          "#d5d5d5",
+          "#f2f2f2"
+        ]
+      },
+      "screen-text": {
+        "role": "neutral",
+        "displayName": "Display Text",
+        "canonical": "#f2f2ef",
+        "tonalRamp": [
+          "#292923",
+          "#49493e",
+          "#696958",
+          "#8a8a71",
+          "#a5a591",
+          "#bebeb2",
+          "#d9d9d2",
+          "#f3f3f1"
+        ]
+      },
+      "screen-soft": {
+        "role": "neutral",
+        "displayName": "Display Soft",
+        "canonical": "#a8a8a2",
+        "tonalRamp": [
+          "#272725",
+          "#454542",
+          "#63635e",
+          "#82827a",
+          "#9e9e98",
+          "#babab6",
+          "#d6d6d4",
+          "#f3f3f2"
+        ]
+      },
+      "screen-rule": {
+        "role": "neutral",
+        "displayName": "Display Rule",
+        "canonical": "#2a2a28",
+        "tonalRamp": [
+          "#272726",
+          "#454542",
+          "#63635e",
+          "#81817b",
+          "#9d9d98",
+          "#b9b9b6",
+          "#d6d6d4",
+          "#f2f2f2"
+        ]
+      },
+      "pain-mild": {
+        "role": "tertiary",
+        "displayName": "Pain Yellow",
+        "canonical": "#ffd633",
+        "tonalRamp": [
+          "#41360b",
+          "#78630e",
+          "#b5930c",
+          "#f6c605",
+          "#fbd43b",
+          "#f6dd7a",
+          "#f6e9b4",
+          "#fbf8e9"
+        ]
+      },
+      "pain-moderate": {
+        "role": "tertiary",
+        "displayName": "Pain Amber",
+        "canonical": "#e8a100",
+        "tonalRamp": [
+          "#41310b",
+          "#78580e",
+          "#b5810c",
+          "#f6ac05",
+          "#fbc03b",
+          "#f6d07a",
+          "#f6e2b4",
+          "#fbf6e9"
+        ]
+      },
+      "pain-severe": {
+        "role": "tertiary",
+        "displayName": "Pain Red",
+        "canonical": "#c71729",
+        "tonalRamp": [
+          "#3b1115",
+          "#6d1922",
+          "#a31e2b",
+          "#dd1e32",
+          "#e74f5e",
+          "#e98791",
+          "#efbbc0",
+          "#f9ebed"
+        ]
+      },
+      "key-edge": {
+        "role": "neutral",
+        "displayName": "Key Edge",
+        "canonical": "rgba(0, 0, 0, 0.16)",
+        "tonalRamp": [
+          "#141414",
+          "#2b2b2b",
+          "#424242",
+          "#5a5a5a",
+          "#7a7a7a",
+          "#a0a0a0",
+          "#c8c8c8",
+          "#f2f2f2"
+        ]
+      }
+    },
+    "typographyMeta": {
+      "display": {
+        "displayName": "Display",
+        "purpose": "Site hero name; app session title (64px light)."
+      },
+      "headline": {
+        "displayName": "Headline",
+        "purpose": "Lowercase hero sentence; app check-in and onboarding titles (44px light)."
+      },
+      "section": {
+        "displayName": "Section",
+        "purpose": "Centered section headings (40px light)."
+      },
+      "panel-heading": {
+        "displayName": "Panel Heading",
+        "purpose": "Session title inside the display panel."
+      },
+      "readout": {
+        "displayName": "Readout",
+        "purpose": "Display-panel time and step numerals (weight 200, tabular)."
+      },
+      "key-numeral": {
+        "displayName": "Key Numeral",
+        "purpose": "Hour on an hour key (tabular light)."
+      },
+      "lead": {
+        "displayName": "Lead",
+        "purpose": "Centered run-on paragraph under a heading or hero."
+      },
+      "body": {
+        "displayName": "Body",
+        "purpose": "Default light 19px body copy."
+      },
+      "body-small": {
+        "displayName": "Body Small",
+        "purpose": "Notes, captions under figures, list text."
+      },
+      "key-label": {
+        "displayName": "Key Label",
+        "purpose": "Lowercase action words on keys (medium)."
+      },
+      "label-caps": {
+        "displayName": "Label Caps",
+        "purpose": "Uppercase annotations, spec labels, legend."
+      },
+      "mono": {
+        "displayName": "Mono",
+        "purpose": "Commands and inline code only."
+      },
+      "caption": {
+        "displayName": "Caption",
+        "purpose": "Fine print under the download key and small notes (14px)."
+      },
+      "section-lead": {
+        "displayName": "Section Lead",
+        "purpose": "Centered lead under a section heading (20px) and quick-start step text."
+      },
+      "spec-value": {
+        "displayName": "Spec Value",
+        "purpose": "Spec-sheet values and summary links (17px)."
+      },
+      "body-mobile": {
+        "displayName": "Body Mobile",
+        "purpose": "Quick-start step text under 760px (18px)."
+      },
+      "name-mobile": {
+        "displayName": "Name Mobile",
+        "purpose": "Product name under 760px (38px)."
+      },
+      "headline-mobile": {
+        "displayName": "Headline Mobile",
+        "purpose": "Hero sentence under 760px (27px)."
+      },
+      "section-mobile": {
+        "displayName": "Section Mobile",
+        "purpose": "Section headings under 760px (30px)."
+      },
+      "readout-mobile": {
+        "displayName": "Readout Mobile",
+        "purpose": "Display-panel time under 760px (48px)."
+      }
+    },
+    "shadows": [
+      {
+        "name": "key-rest",
+        "value": "inset 0 -3px 0 rgba(0,0,0,0.07), 0 1px 0 rgba(0,0,0,0.12), 0 8px 16px -10px rgba(0,0,0,0.35)",
+        "purpose": "Plain key and hour key at rest; the signal key uses 0.16 / 0.2 / 0.5."
+      },
+      {
+        "name": "key-pressed",
+        "value": "inset 0 -1px 0 rgba(0,0,0,0.07), 0 0 0 rgba(0,0,0,0.12), 0 3px 8px -6px rgba(0,0,0,0.35)",
+        "purpose": "Pressed key, paired with translateY(2px)."
+      },
+      {
+        "name": "display-panel",
+        "value": "inset 0 0 0 1px #000, inset 0 2px 10px rgba(255,255,255,0.04)",
+        "purpose": "Recessed black display glass."
+      },
+      {
+        "name": "screenshot-ambient",
+        "value": "0 30px 60px -30px rgba(0,0,0,0.45), 0 0 0 1px rgba(0,0,0,0.08)",
+        "purpose": "Only long shadow; lifts window screenshots off the grey."
+      }
+    ],
+    "motion": [
+      {
+        "name": "key-press",
+        "value": "transform 90ms ease-out, box-shadow 90ms ease-out; translateY(2px) when pressed",
+        "purpose": "Every key sinks on press (app: easeOut 0.09s, 2pt offset)."
+      },
+      {
+        "name": "bell-lift",
+        "value": "1100ms cubic-bezier(0.16, 1, 0.3, 1) 150ms both; translateY(120px) rotate(-4deg) to rotate(-14deg)",
+        "purpose": "The one authored moment: kettlebell eases up on load. Off under prefers-reduced-motion."
+      },
+      {
+        "name": "timer-ring",
+        "value": "linear 0.25s",
+        "purpose": "App countdown ring arc."
+      }
+    ],
+    "breakpoints": [
+      {
+        "name": "annotations-stack",
+        "value": "1000px"
+      },
+      {
+        "name": "mobile",
+        "value": "760px"
+      }
+    ]
+  },
+  "components": [
+    {
+      "name": "Signal Key",
+      "kind": "button",
+      "refersTo": "key-signal",
+      "description": "The one primary action per screen: orange key, ink label, sinks 2px.",
+      "html": "<a class=\"ds-get\" href=\"#\">download for mac <small>1.3.0</small></a>",
+      "css": ".ds-get{display:inline-flex;align-items:baseline;gap:10px;text-decoration:none;background:#ff5a00;color:#141414;font-family:'Albert Sans','Helvetica Neue',Arial,sans-serif;font-size:21px;font-weight:500;padding:16px 28px 18px;border-radius:16px;box-shadow:inset 0 -3px 0 rgba(0,0,0,.16),0 1px 0 rgba(0,0,0,.2),0 8px 16px -10px rgba(0,0,0,.5);transition:transform 90ms ease-out,box-shadow 90ms ease-out}.ds-get small{font-size:14px;font-weight:400}.ds-get:active{transform:translateY(2px);box-shadow:inset 0 -1px 0 rgba(0,0,0,.16),0 0 0 rgba(0,0,0,.2),0 3px 8px -6px rgba(0,0,0,.5)}.ds-get:focus-visible{outline:2px solid #ff5a00;outline-offset:3px}"
+    },
+    {
+      "name": "Plain Key",
+      "kind": "button",
+      "refersTo": "key-plain",
+      "description": "Secondary action: key-cap face, ink label, same edge and sink.",
+      "html": "<button class=\"ds-plain\">skip</button>",
+      "css": ".ds-plain{appearance:none;border:0;cursor:pointer;color:#141414;border-radius:16px;transition:transform 90ms ease-out,box-shadow 90ms ease-out;font-family:'Albert Sans','Helvetica Neue',Arial,sans-serif;font-size:17px;font-weight:500;min-height:44px;padding:0 20px;background:#f7f7f5;box-shadow:inset 0 -3px 0 rgba(0,0,0,.07),0 1px 0 rgba(0,0,0,.12),0 8px 16px -10px rgba(0,0,0,.35)}.ds-plain:active{transform:translateY(2px);box-shadow:inset 0 -1px 0 rgba(0,0,0,.07),0 0 0 rgba(0,0,0,.12),0 3px 8px -6px rgba(0,0,0,.35)}.ds-plain:focus-visible{outline:2px solid #ff5a00;outline-offset:3px}"
+    },
+    {
+      "name": "Ink Key",
+      "kind": "button",
+      "refersTo": "key-ink",
+      "description": "Dark key with display text, for the quiet alternate action.",
+      "html": "<button class=\"ds-ink\">pause</button>",
+      "css": ".ds-ink{appearance:none;border:0;cursor:pointer;border-radius:16px;font-family:'Albert Sans','Helvetica Neue',Arial,sans-serif;font-size:17px;font-weight:500;min-height:44px;padding:0 20px;background:#141414;color:#f2f2ef;box-shadow:inset 0 -3px 0 rgba(0,0,0,.16),0 1px 0 rgba(0,0,0,.2),0 8px 16px -10px rgba(0,0,0,.5);transition:transform 90ms ease-out}.ds-ink:active{transform:translateY(2px)}.ds-ink:focus-visible{outline:2px solid #ff5a00;outline-offset:3px}"
+    },
+    {
+      "name": "Hour Key",
+      "kind": "button",
+      "refersTo": "hour-key",
+      "description": "Signature: square key with hour numeral, am/pm and a kind dot; pressed is orange.",
+      "html": "<button class=\"ds-k\"><span class=\"ds-n\">10</span><span class=\"ds-h\">am</span></button><button class=\"ds-k ds-on\"><span class=\"ds-n\">11</span><span class=\"ds-h\">am</span></button>",
+      "css": ".ds-k{appearance:none;border:0;cursor:pointer;color:#141414;border-radius:16px;transition:transform 90ms ease-out,box-shadow 90ms ease-out;font-family:'Albert Sans','Helvetica Neue',Arial,sans-serif;font-weight:300;width:96px;aspect-ratio:1;margin-right:14px;background:#f7f7f5;position:relative;display:inline-grid;place-items:center;box-shadow:inset 0 -3px 0 rgba(0,0,0,.07),0 1px 0 rgba(0,0,0,.12),0 8px 16px -10px rgba(0,0,0,.35)}.ds-n{font-size:34px;font-feature-settings:'tnum' 1}.ds-h{position:absolute;bottom:9px;font-size:11.5px;letter-spacing:.06em;color:#5c5c58;text-transform:uppercase}.ds-k::before{content:'';position:absolute;top:10px;width:7px;height:7px;border-radius:50%;background:#c6c6c1}.ds-k:active{transform:translateY(2px);box-shadow:inset 0 -1px 0 rgba(0,0,0,.07),0 0 0 rgba(0,0,0,.12),0 3px 8px -6px rgba(0,0,0,.35)}.ds-k:focus-visible{outline:2px solid #ff5a00;outline-offset:3px}.ds-on{background:#ff5a00}.ds-on .ds-h{color:#141414}"
+    },
+    {
+      "name": "Display Panel",
+      "kind": "card",
+      "refersTo": "display-panel",
+      "description": "Black glass for the time, session title and numbered moves.",
+      "html": "<div class=\"ds-screen\"><div class=\"ds-time\">10:00</div><div class=\"ds-meta\"><b>strength</b> &middot; about 5 min</div><ol><li>kettlebell deadlift</li><li>goblet squat to a chair</li></ol></div>",
+      "css": ".ds-screen{font-family:'Albert Sans','Helvetica Neue',Arial,sans-serif;max-width:420px;background:#0d0d0d;color:#f2f2ef;border-radius:18px;padding:26px 30px 28px;box-shadow:inset 0 0 0 1px #000,inset 0 2px 10px rgba(255,255,255,.04)}.ds-time{font-size:64px;font-weight:200;line-height:1;letter-spacing:-.02em;font-feature-settings:'tnum' 1}.ds-meta{margin-top:10px;color:#a8a8a2;font-size:12px;font-weight:350;letter-spacing:.03em;text-transform:uppercase}.ds-meta b{color:#ff5a00;font-weight:400}.ds-screen ol{margin:18px 0 0;padding:0;list-style:none;counter-reset:m;font-weight:300;font-size:19px}.ds-screen li{counter-increment:m;padding:7px 0;border-top:1px solid #2a2a28;display:flex;gap:14px}.ds-screen li::before{content:counter(m);color:#ff5a00;width:14px}"
+    },
+    {
+      "name": "Card",
+      "kind": "card",
+      "refersTo": "card",
+      "description": "Key-cap fill with a hairline, for grouped content in the app.",
+      "html": "<div class=\"ds-card\">warm up with two hip hinges before the first set.</div>",
+      "css": ".ds-card{font-family:'Albert Sans','Helvetica Neue',Arial,sans-serif;max-width:320px;background:#f7f7f5;color:#141414;border:1px solid #c6c6c1;border-radius:16px;padding:20px;font-size:17px;font-weight:300;line-height:1.5}"
+    },
+    {
+      "name": "Name Tag",
+      "kind": "chip",
+      "refersTo": "name-tag",
+      "description": "Boxed tag beside the product name.",
+      "html": "<span class=\"ds-name\">kettlebell buddy <span class=\"ds-tag\">for mac</span></span>",
+      "css": ".ds-name{font-family:'Albert Sans','Helvetica Neue',Arial,sans-serif;font-size:40px;font-weight:300;letter-spacing:-.02em;color:#141414;display:inline-flex;align-items:center;gap:12px}.ds-tag{font-size:15px;font-weight:400;letter-spacing:0;border:1px solid #141414;border-radius:5px;padding:1px 7px 2px;position:relative;top:-9px}"
+    },
+    {
+      "name": "Annotation",
+      "kind": "custom",
+      "refersTo": "label-caps",
+      "description": "Uppercase caption with a hairline leader ending in an orange dot.",
+      "html": "<div class=\"ds-anno\"><p>countdown for every set and rest.</p><svg width=\"96\" height=\"12\" viewBox=\"0 0 96 12\" aria-hidden=\"true\"><line x1=\"0\" y1=\"6\" x2=\"88\" y2=\"6\" stroke=\"#141414\" stroke-width=\"1\"/><circle cx=\"90\" cy=\"6\" r=\"4.5\" fill=\"#ff5a00\" stroke=\"#141414\" stroke-width=\"1\"/></svg></div>",
+      "css": ".ds-anno{font-family:'Albert Sans','Helvetica Neue',Arial,sans-serif;display:flex;align-items:center;gap:10px;color:#5c5c58}.ds-anno p{margin:0;max-width:150px;font-size:12px;font-weight:350;letter-spacing:.03em;line-height:1.6;text-transform:uppercase;text-align:right}"
+    },
+    {
+      "name": "Pain Badge",
+      "kind": "custom",
+      "refersTo": "pain-badge-severe",
+      "description": "App only: level disc with its numeral so color never carries level alone.",
+      "html": "<span class=\"ds-p ds-p1\">1</span><span class=\"ds-p ds-p2\">2</span><span class=\"ds-p ds-p3\">3</span>",
+      "css": ".ds-p{font-family:'Albert Sans','Helvetica Neue',Arial,sans-serif;display:inline-grid;place-items:center;width:32px;height:32px;margin-right:8px;border-radius:50%;border:1.5px solid #141414;font-size:21px;font-weight:700;color:#141414}.ds-p1{background:#ffd633}.ds-p2{background:#e8a100}.ds-p3{background:#c71729;color:#fff}"
+    }
+  ],
+  "narrative": {
+    "northStar": "The Pocket Synth",
+    "overview": "Kettlebell Buddy is presented the way teenage engineering presents an OP-1: one well-lit object on a seamless studio-grey backdrop, plainspoken lowercase copy that lists what it does without selling, and tiny uppercase annotations pinned to the parts they name. Everything that can be pressed is a physical key; everything you read from across the room is a black display panel. The website (docs/index.html) and the macOS app (Theme.swift and the screens that use it) are one world, built from the same tokens.\n\nThe system is quiet on purpose. A light grey ground, near-black ink, and exactly one chromatic voice (signal orange, taken from the app icon) that marks the single thing to press or the thing currently lit. There is no gradient, no card grid and no stock-photo energy. It refuses gym-bro intensity, a clinical physio office, a generic dark AI landing page and anything cute or childish: the object is the proof, the copy is Pete talking.\n\nDepth is mechanical rather than atmospheric: a key has a darker lower edge and sinks 2px when pressed; a display panel is a recessed black glass; product screenshots sit on the grey with one long soft shadow. Motion is a single authored moment (the kettlebell easing up on load) plus the key press.",
+    "keyCharacteristics": [
+      "Studio-grey ground, near-black ink, one signal orange; nothing else chromatic except the three pain-level colors in the body map.",
+      "One face, Albert Sans, light and lowercase for headlines and body; small uppercase for annotations and spec sheets; tabular numerals for times and weights.",
+      "Rounded-square hardware keys with a lower edge; black display panels for big readouts.",
+      "Hairline leader lines and 1px rules, not boxes, to organise information.",
+      "Lowercase, first-person, plain statements. No sales language."
+    ],
+    "rules": [
+      {
+        "name": "The One Orange Rule",
+        "body": "Orange appears only where something is pressable or currently lit. If two oranges compete on a screen, one of them is wrong.",
+        "section": "colors"
+      },
+      {
+        "name": "The Ink On Orange Rule",
+        "body": "Text on Signal Orange is Ink (#141414). White on orange fails and looks like a fitness brand.",
+        "section": "colors"
+      },
+      {
+        "name": "The Numeral Carries Level Rule",
+        "body": "Pain level is never conveyed by color alone; the numeral stays on every badge.",
+        "section": "colors"
+      },
+      {
+        "name": "The Sinks When Pressed Rule",
+        "body": "Every key goes down 2px on press and its lower edge flattens. A control that doesn't move is not a key.",
+        "section": "elevation"
+      },
+      {
+        "name": "The No Atmosphere Rule",
+        "body": "No gradient, blur or glow. If a surface needs emphasis, make it a black display panel or an orange key.",
+        "section": "elevation"
+      }
+    ],
+    "dos": [
+      "**Do** write headlines and body in lowercase, light (300) Albert Sans, first person, plain statements.",
+      "**Do** use Signal Orange (#ff5a00) only for the primary key, a lit or pressed key, orange dots, display accents, focus and selection, with Ink (#141414) text on it.",
+      "**Do** build every pressable thing as a key: rounded-square, lower edge, 2px sink on a 90ms ease-out press.",
+      "**Do** put numbers you must read from across the room on a Display Black (#0d0d0d) panel at 18px radius, in tabular light numerals.",
+      "**Do** annotate with 12px Label Caps captions in Soft Ink and 1px hairline leaders ending in a 9px orange dot.",
+      "**Do** separate content with 1px Hairline (#c6c6c1) rules and generous space (120px between site sections).",
+      "**Do** keep a numeral on every pain badge and an adjustable row per body area and side for VoiceOver.",
+      "**Do** honor `prefers-reduced-motion`: the bell's entrance and key transitions switch off."
+    ],
+    "donts": [
+      "**Don't** use dark gradients, feature-card grids, glass, glows or colored shadows; this is not a startup landing page.",
+      "**Don't** add a second accent color. Yellow, amber and red exist only for pain levels and never for decoration.",
+      "**Don't** put white text on Signal Orange.",
+      "**Don't** use gym-bro intensity (all-caps shouting, bold slabs, flames) or a clinical physio look (teal, stock figures).",
+      "**Don't** convey pain level by color alone.",
+      "**Don't** invent testimonials, counts or ratings; the site has none."
+    ]
+  }
+}

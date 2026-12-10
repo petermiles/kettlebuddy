@@ -156,7 +156,8 @@
     max-width: 760px; margin: 0 auto; padding: 22px 24px 20px; background: var(--screen); color: #f2f2ef;
     border-radius: 18px; display: grid; gap: 16px; justify-items: start;
   }
-  .prompt p { margin: 0; font: 400 15.5px/1.6 ui-monospace, "SF Mono", Menlo, monospace; }
+  .prompt { grid-template-columns: minmax(0, 1fr); }
+  .prompt p { margin: 0; font: 400 15.5px/1.6 ui-monospace, "SF Mono", Menlo, monospace; overflow-wrap: anywhere; }
   .or { text-align: center; color: var(--soft); margin: 44px 0 6px; }
   .cmd {
     display: flex; align-items: center; gap: 14px; margin-top: 12px; padding: 14px 14px 14px 20px;

@@ -78,7 +78,7 @@ func spline(_ pts: [SIMD2<Float>], steps: Int = 40) -> [SIMD2<Float>] {
 
 let iron = SCNMaterial()
 iron.lightingModel = .physicallyBased
-iron.diffuse.contents = NSColor(white: 0.06, alpha: 1)
+iron.diffuse.contents = NSColor(white: 0.035, alpha: 1)
 iron.roughness.contents = 0.55
 iron.metalness.contents = 0.0
 // Cast-iron grain: a fine random height field, tiled.
@@ -86,10 +86,10 @@ let grain = NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: 512, pixelsHigh:
 var rng = SystemRandomNumberGenerator()
 for y in 0..<512 { for x in 0..<512 { grain.setColor(NSColor(white: CGFloat(UInt8.random(in: 96...160, using: &rng)) / 255, alpha: 1), atX: x, y: y) } }
 iron.normal.contents = grain.cgImage!
-iron.normal.intensity = 0.6
+iron.normal.intensity = 1.0
 iron.normal.wrapS = .repeat
 iron.normal.wrapT = .repeat
-iron.normal.contentsTransform = SCNMatrix4MakeScale(6, 6, 1)
+iron.normal.contentsTransform = SCNMatrix4MakeScale(3, 3, 1)
 
 // Body profile: flat base, full belly, narrowing shoulder where the handle meets it.
 // An ellipse (rx 1, ry 0.95) cut flat by the floor where its radius is 0.62.
@@ -152,8 +152,8 @@ func area(_ size: (Float, Float), intensity: CGFloat, at p: SCNVector3) {
     n.look(at: SCNVector3(0, 1.1, 0))
     scene.rootNode.addChildNode(n)
 }
-area((6.0, 4.5), intensity: 7000, at: SCNVector3(-3.6, 4.6, 3.2))
-area((0.6, 4.0), intensity: 5500, at: SCNVector3(3.8, 2.0, 1.2))
+area((6.0, 4.5), intensity: 4200, at: SCNVector3(-3.6, 4.6, 3.2))
+area((0.6, 4.0), intensity: 3200, at: SCNVector3(3.8, 2.0, 1.2))
 area((4.0, 0.8), intensity: 4000, at: SCNVector3(0.5, 3.2, -4.5))
 
 let cam = SCNCamera()
