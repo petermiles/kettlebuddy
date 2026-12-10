@@ -59,7 +59,7 @@ struct VideoView: NSViewRepresentable {
         context.coordinator.loaded = youtubeID
         let html = """
         <!doctype html><html><head><meta name="referrer" content="strict-origin-when-cross-origin">
-        <style>html,body{margin:0;height:100%;background:#1f1f1f}iframe{border:0;width:100%;height:100%}</style></head>
+        <style>html,body{margin:0;height:100%;background:#0d0d0d}iframe{border:0;width:100%;height:100%}</style></head>
         <body><iframe src="https://www.youtube-nocookie.com/embed/\(youtubeID)?autoplay=1&mute=1&loop=1&playlist=\(youtubeID)&rel=0&modestbranding=1&playsinline=1"
         allow="autoplay; encrypted-media; picture-in-picture" referrerpolicy="strict-origin-when-cross-origin" allowfullscreen></iframe></body></html>
         """

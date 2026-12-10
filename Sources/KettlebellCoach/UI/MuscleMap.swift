@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// Front and back muscle maps for one exercise: primary muscles in strong orange, helpers in light orange.
+/// Front and back muscle maps for one exercise: primary muscles in signal orange, helpers in light orange.
 struct MuscleMapView: View {
     let primary: [Muscle]
     let secondary: [Muscle]
@@ -16,7 +16,7 @@ struct MuscleMapView: View {
         .hamstrings: ["hamstring"], .calves: ["calves", "left_soleus", "right_soleus"],
     ]
 
-    static let primaryColor = Color(red: 1, green: 0.42, blue: 0.08)
+    static let primaryColor = Theme.signal
     static let secondaryColor = Color(red: 1, green: 0.72, blue: 0.42)
 
     var body: some View {
@@ -32,7 +32,7 @@ struct MuscleMapView: View {
                     legendRow(Self.primaryColor, "Main", primary)
                     if !secondary.isEmpty { legendRow(Self.secondaryColor, "Helping", secondary) }
                 }
-                .font(.callout)
+                .font(Theme.font(16))
             }
         }
         .accessibilityElement(children: .ignore)
@@ -43,13 +43,13 @@ struct MuscleMapView: View {
     private func figure(_ muscles: [BodyMapData.Muscle], canvasHeight: CGFloat, strong: Set<String>, light: Set<String>, title: String) -> some View {
         let scale = height / canvasHeight
         return VStack(spacing: 4) {
-            Text(title).font(.caption).foregroundStyle(Color.primary.opacity(0.7))
+            Caps(title, size: 12)
             ZStack(alignment: .topLeading) {
                 ForEach(muscles.indices, id: \.self) { i in
                     let m = muscles[i]
                     let fill: Color = strong.contains(m.name) ? Self.primaryColor
                         : light.contains(m.name) ? Self.secondaryColor
-                        : Color.primary.opacity(m.name == "head" ? 0.12 : 0.18)
+                        : Theme.ink.opacity(m.name == "head" ? 0.1 : 0.14)
                     MapShape(polygons: m.polygons, scale: scale).fill(fill)
                 }
             }
@@ -60,8 +60,8 @@ struct MuscleMapView: View {
     private func legendRow(_ color: Color, _ title: String, _ muscles: [Muscle]) -> some View {
         HStack(alignment: .firstTextBaseline, spacing: 6) {
             RoundedRectangle(cornerRadius: 3).fill(color).frame(width: 12, height: 12)
-            Text(title).bold()
-            Text(muscles.map(\.label).joined(separator: ", ")).foregroundStyle(Color.primary.opacity(0.75))
+            Text(title).font(Theme.font(16, .medium))
+            Text(muscles.map(\.label).joined(separator: ", ")).foregroundStyle(Theme.soft)
                 .fixedSize(horizontal: false, vertical: true)
         }
     }

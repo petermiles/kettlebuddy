@@ -365,6 +365,8 @@ final class MannequinRig {
 
 /// Drives the rig every frame from an exercise's motion loop.
 final class MannequinController: NSObject, SCNSceneRendererDelegate {
+    /// The 3D view's backdrop: a shade under the studio-grey ground so the view reads as a window on it.
+    static let groundColor = NSColor(srgbRed: 0.89, green: 0.89, blue: 0.875, alpha: 1)
     let scene = SCNScene()
     let rig = MannequinRig()
     var motion: Motion
@@ -448,9 +450,13 @@ final class MannequinController: NSObject, SCNSceneRendererDelegate {
         let floor = SCNFloor()
         floor.reflectivity = 0
         let fm = SCNMaterial()
-        fm.diffuse.contents = NSColor(white: 0.22, alpha: 1)
+        fm.diffuse.contents = NSColor(white: 0.7, alpha: 1)
         floor.firstMaterial = fm
         scene.rootNode.addChildNode(SCNNode(geometry: floor))
+        // Fade the floor into the background toward the horizon so the figure stands on the studio-grey ground.
+        scene.fogColor = Self.groundColor
+        scene.fogStartDistance = 4
+        scene.fogEndDistance = 12
 
         let key = SCNNode()
         key.light = SCNLight()
@@ -511,7 +517,7 @@ struct MannequinView: NSViewRepresentable {
         view.pointOfView = context.coordinator.scene.rootNode.childNode(withName: "camera", recursively: false)
         view.allowsCameraControl = true
         view.antialiasingMode = .multisampling4X
-        view.backgroundColor = NSColor(white: 0.12, alpha: 1)
+        view.backgroundColor = MannequinController.groundColor
         view.rendersContinuously = true
         view.isPlaying = true
         return view

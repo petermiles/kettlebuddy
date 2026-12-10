@@ -18,8 +18,8 @@ enum SessionOutcome {
     case snoozed
 }
 
-/// Secondary text that stays readable on the dark background from across the room.
-private let softText = Color.white.opacity(0.75)
+/// Secondary text on the studio-grey ground (5.7:1).
+private let softText = Theme.soft
 
 /// The full-screen flow: prompt → guided sets with rest timers → summary and a rating for each move.
 struct SessionFlowView: View {
@@ -89,31 +89,27 @@ struct SessionFlowView: View {
     }
 
     var body: some View {
-        ZStack {
-            Color(white: 0.08).ignoresSafeArea()
-            Group {
-                switch stage {
-                case .prompt: prompt
-                case .skipping: skipping
-                case .active: active
-                case .rate: rate
-                }
+        Group {
+            switch stage {
+            case .prompt: prompt
+            case .skipping: skipping
+            case .active: active
+            case .rate: rate
             }
-            .padding(48)
         }
-        .font(.system(size: 17))
-        .foregroundStyle(.white)
+        .padding(48)
+        .themeGround()
         .overlay(alignment: .topTrailing) { MinimizeButton(minimize: minimize) }
-        .preferredColorScheme(.dark)
         .onReceive(ticker) { tick($0) }
         .onAppear {
             // Debug: --mute silences voice, --autostart jumps straight into the guided sets.
             if CommandLine.arguments.contains("--mute") { Speech.shared.enabled = false }
             if CommandLine.arguments.contains("--autostart") { begin() }
-            // Debug: --stage rest|rate|skip jumps to that screen.
+            // Debug: --stage active|rest|rate|skip jumps to that screen (none of them saves anything).
             let a = CommandLine.arguments
             if let i = a.firstIndex(of: "--stage"), i + 1 < a.count {
                 switch a[i + 1] {
+                case "active": begin()
                 case "rest": begin(); completeStep()
                 case "rate": stage = .rate
                 case "skip": stage = .skipping
@@ -126,86 +122,85 @@ struct SessionFlowView: View {
     // MARK: Prompt
 
     private var prompt: some View {
-        VStack(spacing: 26) {
-            Text("\(kindTitle) · \(slot.timeText)")
-                .font(.system(size: 24, weight: .semibold))
-                .foregroundStyle(softText)
-            Text(session.title)
-                .font(.system(size: 72, weight: .bold))
-                .multilineTextAlignment(.center)
-            Text("About \(session.minutes) min")
-                .font(.system(size: 24))
-                .foregroundStyle(softText)
+        VStack(spacing: 22) {
+            VStack(spacing: 10) {
+                Caps("\(kindTitle) · \(slot.timeText) · about \(session.minutes) min", size: 15)
+                Text(session.title)
+                    .font(Theme.font(64, .light))
+                    .multilineTextAlignment(.center)
+            }
 
-            HStack(alignment: .center, spacing: 48) {
+            HStack(alignment: .top, spacing: 32) {
                 VStack(spacing: 18) {
                     if !notes.isEmpty {
-                        VStack(alignment: .leading, spacing: 6) {
-                            Label("Tailored for today", systemImage: "heart.text.square")
-                                .font(.system(size: 19, weight: .bold))
-                                .foregroundStyle(.orange)
+                        VStack(alignment: .leading, spacing: 8) {
+                            Label {
+                                Caps("Tailored for today", size: 14, color: Theme.ink)
+                            } icon: {
+                                Image(systemName: "heart.text.square")
+                            }
                             ForEach(notes, id: \.self) {
                                 Text("• \($0)")
-                                    .font(.system(size: 18))
+                                    .font(Theme.font(18))
                                     .fixedSize(horizontal: false, vertical: true)
                             }
                         }
-                        .padding(18)
                         .frame(maxWidth: .infinity, alignment: .leading)
-                        .background(.orange.opacity(0.14), in: RoundedRectangle(cornerRadius: 12))
+                        .card(padding: 18, radius: 14)
                     }
 
-                    VStack(alignment: .leading, spacing: 10) {
-                        ForEach(session.items) { item in
+                    VStack(spacing: 0) {
+                        ForEach(Array(session.items.enumerated()), id: \.element.id) { n, item in
+                            if n > 0 { Rectangle().fill(Theme.hair).frame(height: 1) }
                             HStack {
-                                Text(item.exercise.name).font(.system(size: 22, weight: .bold))
+                                Text(item.exercise.name).font(Theme.font(22, .medium))
                                 Spacer(minLength: 24)
-                                Text(item.amountText).font(.system(size: 20)).monospacedDigit()
+                                Text(item.amountText).font(Theme.font(20).monospacedDigit())
                                 if let w = item.weightIndex {
                                     Text("@ \(Kettlebell.label(w))")
-                                        .font(.system(size: 20, weight: .semibold))
-                                        .foregroundStyle(.orange)
+                                        .font(Theme.font(18, .medium).monospacedDigit())
+                                        .foregroundStyle(Theme.screenText)
+                                        .padding(.horizontal, 10)
+                                        .padding(.vertical, 4)
+                                        .background(
+                                            RoundedRectangle(cornerRadius: 8, style: .continuous).fill(Theme.screen))
                                 }
                             }
+                            .padding(.vertical, 10)
                         }
                     }
-                    .padding(22)
-                    .background(.white.opacity(0.08), in: RoundedRectangle(cornerRadius: 14))
+                    .card(padding: 20, radius: 16)
                 }
                 .frame(maxWidth: 680)
 
                 if let w = firstWeight {
                     PlateDiagram(weightIndex: w)
-                        .padding(24)
-                        .background(.white.opacity(0.08), in: RoundedRectangle(cornerRadius: 14))
+                        .card(padding: 24, radius: 16)
                 }
             }
 
             HStack(spacing: 16) {
                 Button { begin() } label: {
-                    Text("Start").font(.system(size: 24, weight: .bold)).frame(width: 220, height: 56)
+                    Text("start").font(Theme.font(24, .medium))
                 }
-                .buttonStyle(.borderedProminent)
-                .tint(.orange)
+                .buttonStyle(KeyStyle(tone: .signal, radius: 16, minWidth: 220, minHeight: 60))
                 .keyboardShortcut(.defaultAction)
 
                 Button { finish(.snoozed) } label: {
-                    Text("Snooze \(Scheduler.snoozeMinutes) min (\(snoozesLeft) left)")
-                        .font(.system(size: 20, weight: .semibold))
-                        .frame(width: 300, height: 56)
+                    Text("snooze \(Scheduler.snoozeMinutes) min (\(snoozesLeft) left)")
+                        .font(Theme.font(20, .medium))
                 }
-                .buttonStyle(.bordered)
+                .buttonStyle(KeyStyle(tone: .plain, radius: 16, minWidth: 300, minHeight: 60))
                 .disabled(snoozesLeft <= 0)
 
                 Button { openSkip() } label: {
-                    Text("Skip…").font(.system(size: 20, weight: .semibold)).frame(width: 160, height: 56)
+                    Text("skip…").font(Theme.font(20, .medium))
                 }
-                .buttonStyle(.bordered)
+                .buttonStyle(KeyStyle(tone: .plain, radius: 16, minWidth: 160, minHeight: 60))
             }
-            .controlSize(.large)
 
             Text("Minimize = keep it in the Dock · Snooze = remind me in \(Scheduler.snoozeMinutes) min")
-                .font(.system(size: 17))
+                .font(Theme.font(17))
                 .foregroundStyle(softText)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -215,51 +210,54 @@ struct SessionFlowView: View {
 
     private var skipping: some View {
         VStack(spacing: 24) {
-            Text("Skip \(session.title)?").font(.system(size: 48, weight: .bold)).multilineTextAlignment(.center)
+            Text("skip \(session.title)?").font(Theme.font(48, .light)).multilineTextAlignment(.center)
             Text("Pick a reason. It goes in your log so you can spot patterns.")
-                .font(.system(size: 21))
+                .font(Theme.font(21))
                 .foregroundStyle(softText)
 
             LazyVGrid(columns: [GridItem(.adaptive(minimum: 260), spacing: 14)], spacing: 14) {
                 ForEach(Self.skipReasons, id: \.self) { reason in
                     Button { finish(.skipped(reason)) } label: {
-                        Text(reason).font(.system(size: 21, weight: .semibold)).frame(maxWidth: .infinity, minHeight: 56)
+                        Text(reason.lowercased()).font(Theme.font(21, .medium)).frame(maxWidth: .infinity)
                     }
-                    .buttonStyle(.bordered)
+                    .buttonStyle(KeyStyle(tone: .plain, radius: 14, minHeight: 60))
                 }
                 Button { showOtherReason = true } label: {
-                    Text("Other…").font(.system(size: 21, weight: .semibold)).frame(maxWidth: .infinity, minHeight: 56)
+                    Text("other…").font(Theme.font(21, .medium)).frame(maxWidth: .infinity)
                 }
-                .buttonStyle(.bordered)
+                .buttonStyle(KeyStyle(tone: .plain, radius: 14, minHeight: 60))
             }
             .frame(maxWidth: 840)
 
             if showOtherReason {
                 VStack(spacing: 12) {
                     TextField("Reason", text: $skipReason)
-                        .textFieldStyle(.roundedBorder)
-                        .font(.system(size: 20))
+                        .textFieldStyle(.plain)
+                        .font(Theme.font(20))
+                        .padding(.horizontal, 14)
+                        .padding(.vertical, 10)
+                        .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(Theme.key))
+                        .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).stroke(Theme.hair, lineWidth: 1))
                         .frame(width: 520)
                         .focused($reasonFocused)
                         .onAppear { reasonFocused = true }
-                    Button("Skip this session") { finish(.skipped(trimmedReason)) }
-                        .buttonStyle(.borderedProminent)
-                        .tint(.orange)
-                        .font(.system(size: 19, weight: .semibold))
-                        .disabled(trimmedReason.isEmpty)
-                        .keyboardShortcut(.defaultAction)
+                    Button { finish(.skipped(trimmedReason)) } label: {
+                        Text("skip this session").font(Theme.font(19, .medium))
+                    }
+                    .buttonStyle(KeyStyle(tone: .signal, radius: 14, minHeight: 52))
+                    .disabled(trimmedReason.isEmpty)
+                    .keyboardShortcut(.defaultAction)
                     Text("Type a few words, then press Return. Skip stays off until you do, so your log always says why.")
-                        .font(.system(size: 16))
+                        .font(Theme.font(16))
                         .foregroundStyle(softText)
                         .multilineTextAlignment(.center)
                 }
-                .controlSize(.large)
             }
 
-            Button("Back") { closeSkip() }
-                .buttonStyle(.bordered)
-                .controlSize(.large)
-                .font(.system(size: 19, weight: .semibold))
+            Button { closeSkip() } label: {
+                Text("back").font(Theme.font(19, .medium))
+            }
+            .buttonStyle(KeyStyle(tone: .plain, radius: 14, minWidth: 120, minHeight: 52))
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
@@ -315,9 +313,7 @@ struct SessionFlowView: View {
     private var progressHeader: some View {
         let done = stepIndex + (phase == .rest ? 1 : 0)
         return VStack(alignment: .leading, spacing: 10) {
-            Text("Step \(stepIndex + 1) of \(steps.count)\(phase == .rest ? " · rest" : "")")
-                .font(.system(size: 20, weight: .semibold))
-                .foregroundStyle(softText)
+            Caps("Step \(stepIndex + 1) of \(steps.count)\(phase == .rest ? " · rest" : "")", size: 15)
             ThickProgressBar(value: Double(done) / Double(max(steps.count, 1)))
         }
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -332,31 +328,40 @@ struct SessionFlowView: View {
                 .frame(minWidth: 640, maxWidth: .infinity, maxHeight: .infinity)
 
             VStack(alignment: .leading, spacing: 16) {
-                HStack(alignment: .center, spacing: 12) {
-                    VStack(alignment: .leading, spacing: 0) {
-                        Text(setText(step, item))
-                            .font(.system(size: 64, weight: .bold))
-                        Text(amountText(item))
-                            .font(.system(size: 64, weight: .bold))
-                            .foregroundStyle(.orange)
-                    }
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.6)
-                    Spacer(minLength: 0)
-                    if phase != .dial {
-                        VStack(spacing: 6) {
-                            CountdownRing(fraction: ringFraction, seconds: remainingSeconds, tint: ringTint, size: 150)
-                            Text(ringCaption(item)).font(.system(size: 17, weight: .semibold)).foregroundStyle(softText)
+                // The display: set, amount and countdown, then the side and the move.
+                VStack(alignment: .leading, spacing: 14) {
+                    HStack(alignment: .center, spacing: 12) {
+                        VStack(alignment: .leading, spacing: 0) {
+                            Text(setText(step, item))
+                                .font(Theme.font(56, .light))
+                            Text(amountText(item))
+                                .font(Theme.font(56))
+                                .foregroundStyle(Theme.signal)
+                        }
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.6)
+                        Spacer(minLength: 0)
+                        if phase != .dial {
+                            VStack(spacing: 6) {
+                                CountdownRing(fraction: ringFraction, seconds: remainingSeconds, tint: ringTint, size: 140)
+                                Caps(ringCaption(item), size: 13, color: Theme.screenSoft)
+                            }
                         }
                     }
+                    Rectangle().fill(Theme.screenRule).frame(height: 1)
+                    VStack(alignment: .leading, spacing: 4) {
+                        if let side = step.side {
+                            Text("\(side.label.lowercased()) side")
+                                .font(Theme.font(32, .medium))
+                                .foregroundStyle(Theme.signal)
+                        }
+                        Text(exercise.name)
+                            .font(Theme.font(30, .medium))
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
                 }
-
-                if let side = step.side {
-                    Text("\(side.label) side").font(.system(size: 32, weight: .semibold))
-                }
-                Text(exercise.name)
-                    .font(.system(size: 34, weight: .bold))
-                    .fixedSize(horizontal: false, vertical: true)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .displayPanel(padding: 22, radius: 18)
 
                 if let w = dialChange(at: stepIndex) {
                     dialBanner(w, headline: Kettlebell.setUpText(w))
@@ -364,7 +369,7 @@ struct SessionFlowView: View {
 
                 if let cue = currentCue(exercise) {
                     Text(cue)
-                        .font(.system(size: 30, weight: .semibold))
+                        .font(Theme.font(30, .medium))
                         .fixedSize(horizontal: false, vertical: true)
                         .frame(maxWidth: .infinity, alignment: .leading)
                         .id(cue)
@@ -385,8 +390,8 @@ struct SessionFlowView: View {
         VStack(alignment: .leading, spacing: 8) {
             Button { showDetails.toggle() } label: {
                 Label("Details", systemImage: showDetails ? "chevron.down" : "chevron.right")
-                    .font(.system(size: 18, weight: .semibold))
-                    .foregroundStyle(.white.opacity(0.85))
+                    .font(Theme.font(18, .medium))
+                    .foregroundStyle(Theme.ink)
             }
             .buttonStyle(.plain)
             if showDetails {
@@ -396,7 +401,7 @@ struct SessionFlowView: View {
                             MuscleMapView(primary: exercise.primary, secondary: exercise.secondary, height: 170)
                         }
                         ExerciseInfo(exercise: exercise, showWhy: isIntro(step))
-                            .font(.system(size: 17))
+                            .font(Theme.font(17))
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
                 }
@@ -409,34 +414,36 @@ struct SessionFlowView: View {
         VStack(alignment: .leading, spacing: 10) {
             HStack(spacing: 12) {
                 Button(action: primaryAction) {
-                    Text(primaryTitle).font(.system(size: 22, weight: .bold)).frame(minWidth: 200, minHeight: 44)
+                    Text(primaryTitle).font(Theme.font(22, .medium))
                 }
-                .buttonStyle(.borderedProminent)
-                .tint(.orange)
+                .buttonStyle(KeyStyle(tone: .signal, radius: 14, minWidth: 200, minHeight: 56))
 
                 if phase == .getReady || phase == .work {
                     Button(action: togglePause) {
-                        Text(isPaused ? "Resume" : "Pause").font(.system(size: 20, weight: .semibold)).frame(minWidth: 100, minHeight: 44)
+                        Text(isPaused ? "resume" : "pause").font(Theme.font(20, .medium))
                     }
-                    .buttonStyle(.bordered)
+                    .buttonStyle(KeyStyle(tone: .plain, radius: 14, minWidth: 100, minHeight: 56))
                 }
             }
             Text(phase == .dial ? (Kettlebell.isAdjustable ? "Space = dial is set" : "Space = bell is ready") : "Space = done · P = pause")
-                .font(.system(size: 17))
+                .font(Theme.font(17))
                 .foregroundStyle(softText)
-            Button("Stop early…") { openSkip() }
-                .buttonStyle(.link)
-                .font(.system(size: 17))
-                .foregroundStyle(softText)
+            stopEarly
         }
-        .controlSize(.large)
+    }
+
+    private var stopEarly: some View {
+        Button { openSkip() } label: {
+            Text("stop early…").font(Theme.font(17)).underline().foregroundStyle(softText)
+        }
+        .buttonStyle(.plain)
     }
 
     private var primaryTitle: String {
         switch phase {
-        case .dial: Kettlebell.isAdjustable ? "Dial is set" : "Bell is ready"
-        case .getReady: "Start now"
-        case .work, .rest: "Set done"
+        case .dial: Kettlebell.isAdjustable ? "dial is set" : "bell is ready"
+        case .getReady: "start now"
+        case .work, .rest: "set done"
         }
     }
 
@@ -449,38 +456,38 @@ struct SessionFlowView: View {
                 .frame(minWidth: 640, maxWidth: .infinity, maxHeight: .infinity)
 
             VStack(spacing: 18) {
-                Text("Rest").font(.system(size: 40, weight: .bold)).foregroundStyle(ringTint)
-                CountdownRing(fraction: ringFraction, seconds: remainingSeconds, tint: ringTint, size: 280)
-                Text(isPaused ? "Paused" : " ").font(.system(size: 19, weight: .semibold)).foregroundStyle(softText)
-
-                VStack(spacing: 6) {
-                    Text("Up next: \(nextItem.exercise.name) · \(setText(next, nextItem))")
-                        .font(.system(size: 32, weight: .bold))
-                        .multilineTextAlignment(.center)
-                        .fixedSize(horizontal: false, vertical: true)
-                    Text("\(amountText(nextItem))\(next.side.map { " · \($0.label) side" } ?? "")")
-                        .font(.system(size: 26, weight: .semibold))
-                        .foregroundStyle(.orange)
+                VStack(spacing: 12) {
+                    Text("rest").font(Theme.font(36, .light))
+                    CountdownRing(fraction: ringFraction, seconds: remainingSeconds, tint: ringTint, size: 240)
+                    Caps(isPaused ? "Paused" : " ", size: 14, color: Theme.screenSoft)
+                    Rectangle().fill(Theme.screenRule).frame(height: 1)
+                    VStack(spacing: 6) {
+                        Caps("Up next", size: 13, color: Theme.screenSoft)
+                        Text("\(nextItem.exercise.name) · \(setText(next, nextItem))")
+                            .font(Theme.font(28, .medium))
+                            .multilineTextAlignment(.center)
+                            .fixedSize(horizontal: false, vertical: true)
+                        Text("\(amountText(nextItem))\(next.side.map { " · \($0.label.lowercased()) side" } ?? "")")
+                            .font(Theme.font(26))
+                            .foregroundStyle(Theme.signal)
+                    }
                 }
+                .frame(maxWidth: .infinity)
+                .displayPanel(padding: 22, radius: 18)
 
                 if let w = dialChange(at: stepIndex + 1) {
                     dialBanner(w, headline: Kettlebell.setUpText(w, next: true))
                 }
 
                 Button(action: endRest) {
-                    Text("Skip rest (Space)").font(.system(size: 22, weight: .bold)).frame(minWidth: 260, minHeight: 44)
+                    Text("skip rest (Space)").font(Theme.font(22, .medium))
                 }
-                .buttonStyle(.borderedProminent)
-                .tint(.orange)
-                .controlSize(.large)
+                .buttonStyle(KeyStyle(tone: .signal, radius: 14, minWidth: 260, minHeight: 56))
 
                 Text("Space = skip rest · P = pause")
-                    .font(.system(size: 17))
+                    .font(Theme.font(17))
                     .foregroundStyle(softText)
-                Button("Stop early…") { openSkip() }
-                    .buttonStyle(.link)
-                    .font(.system(size: 17))
-                    .foregroundStyle(softText)
+                stopEarly
             }
             .frame(width: 580)
         }
@@ -489,23 +496,22 @@ struct SessionFlowView: View {
     private func dialBanner(_ weightIndex: Int, headline: String) -> some View {
         HStack(alignment: .center, spacing: 16) {
             Label(headline, systemImage: Kettlebell.isAdjustable ? "slider.horizontal.3" : "hand.raised.fill")
-                .font(.system(size: 24, weight: .bold))
+                .font(Theme.font(22, .medium))
                 .fixedSize(horizontal: false, vertical: true)
                 .frame(maxWidth: .infinity, alignment: .leading)
             PlateDiagram(weightIndex: weightIndex, compact: true)
         }
-        .padding(14)
-        .background(.orange.opacity(0.22), in: RoundedRectangle(cornerRadius: 12))
-        .overlay(RoundedRectangle(cornerRadius: 12).stroke(.orange, lineWidth: 2))
+        .card(padding: 14, radius: 14)
+        .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).stroke(Theme.ink, lineWidth: 1.5))
     }
 
     private func amountText(_ item: SessionItem) -> String {
         item.reps.map { "\($0) reps" } ?? "\(item.seconds ?? 0) s"
     }
 
-    /// "Set 2 of 3", or "Extra set" for the added set on a sore side.
+    /// "set 2 of 3", or "extra set" for the added set on a sore side.
     private func setText(_ step: SessionStep, _ item: SessionItem) -> String {
-        step.set > item.sets ? "Extra set" : "Set \(step.set) of \(item.sets)"
+        step.set > item.sets ? "extra set" : "set \(step.set) of \(item.sets)"
     }
 
     /// One cue at a time in big type, rotating through the exercise's cues.
@@ -530,11 +536,10 @@ struct SessionFlowView: View {
     private var ringFraction: Double { countTotal > 0 ? min(remaining / countTotal, 1) : 0 }
 
     private var ringTint: Color {
-        if isPaused { return .gray }
+        if isPaused { return Theme.screenSoft }
         switch phase {
-        case .rest: return .cyan
-        case .getReady: return .yellow
-        case .work, .dial: return .orange
+        case .rest: return Theme.screenText
+        case .getReady, .work, .dial: return Theme.signal
         }
     }
 
@@ -609,17 +614,24 @@ struct SessionFlowView: View {
 
     private var rate: some View {
         let s = summary
-        return VStack(spacing: 24) {
-            Text("Nice work.").font(.system(size: 72, weight: .bold))
-            Text("\(session.title) is done.").font(.system(size: 24)).foregroundStyle(softText)
-
-            HStack(spacing: 18) {
-                statCard("\(s.sets)", s.sets == 1 ? "set" : "sets")
-                if s.reps > 0 { statCard("\(s.reps)", "reps") }
-                if s.pounds > 0 { statCard(Int(s.pounds.rounded()).formatted(), "\(Kettlebell.unit.rawValue) moved") }
-                if s.heldSeconds > 0 { statCard("\(s.heldSeconds)", "seconds held") }
-                statCard("\(elapsedMinutes)", elapsedMinutes == 1 ? "minute" : "minutes")
+        var stats: [(String, String)] = [("\(s.sets)", s.sets == 1 ? "set" : "sets")]
+        if s.reps > 0 { stats.append(("\(s.reps)", "reps")) }
+        if s.pounds > 0 { stats.append((Int(s.pounds.rounded()).formatted(), "\(Kettlebell.unit.rawValue) moved")) }
+        if s.heldSeconds > 0 { stats.append(("\(s.heldSeconds)", "seconds held")) }
+        stats.append(("\(elapsedMinutes)", elapsedMinutes == 1 ? "minute" : "minutes"))
+        return VStack(spacing: 22) {
+            VStack(spacing: 8) {
+                Text("nice work.").font(Theme.font(64, .light))
+                Text("\(session.title) is done.").font(Theme.font(22)).foregroundStyle(softText)
             }
+
+            HStack(spacing: 0) {
+                ForEach(Array(stats.enumerated()), id: \.offset) { n, stat in
+                    if n > 0 { Rectangle().fill(Theme.screenRule).frame(width: 1, height: 56) }
+                    statCell(stat.0, stat.1)
+                }
+            }
+            .displayPanel(padding: 18, radius: 18)
 
             if !ratedItems.isEmpty { moveFeedback }
 
@@ -628,11 +640,9 @@ struct SessionFlowView: View {
             Button {
                 finish(.done(ratedItems.compactMap { feedback[$0.exerciseID] }, weights: changedWeights, added: extraItems))
             } label: {
-                Text("Done").font(.system(size: 24, weight: .bold)).frame(width: 240, height: 60)
+                Text("done").font(Theme.font(24, .medium))
             }
-            .buttonStyle(.borderedProminent)
-            .tint(.orange)
-            .controlSize(.large)
+            .buttonStyle(KeyStyle(tone: .signal, radius: 16, minWidth: 240, minHeight: 60))
             .keyboardShortcut(.defaultAction)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -658,17 +668,13 @@ struct SessionFlowView: View {
     /// "Want one more?": the suggested move, or any other from the library. It runs as guided sets, then you're back here.
     private var addAnother: some View {
         HStack(spacing: 14) {
-            Text("Want one more?").font(.system(size: 20, weight: .semibold))
+            Text("want one more?").font(Theme.font(20, .medium))
             if let item = suggestion {
                 Button { addExtra(item) } label: {
-                    Text("Add \(item.exercise.name) · \(item.amountText)" + (item.weightIndex.map { " @ \(Kettlebell.label($0))" } ?? ""))
-                        .font(.system(size: 18, weight: .semibold))
-                        .foregroundStyle(.white)
-                        .padding(.horizontal, 10)
-                        .frame(height: 40)
+                    Text("add \(item.exercise.name) · \(item.amountText)" + (item.weightIndex.map { " @ \(Kettlebell.label($0))" } ?? ""))
+                        .font(Theme.font(18, .medium))
                 }
-                .buttonStyle(.borderedProminent)
-                .tint(.white.opacity(0.14))
+                .buttonStyle(KeyStyle(tone: .plain, radius: 12, minHeight: 44))
             }
             Menu {
                 ForEach(addable, id: \.0) { category, moves in
@@ -679,11 +685,12 @@ struct SessionFlowView: View {
                     }
                 }
             } label: {
-                Text(suggestion == nil ? "Pick an exercise" : "Pick another").font(.system(size: 18))
+                Text(suggestion == nil ? "pick an exercise" : "pick another").font(Theme.font(18, .medium))
             }
             .menuStyle(.button)
+            .buttonStyle(KeyStyle(tone: .plain, radius: 12, minHeight: 44))
+            .menuIndicator(.hidden)
             .fixedSize()
-            .controlSize(.large)
         }
     }
 
@@ -702,20 +709,18 @@ struct SessionFlowView: View {
 
     /// One row per move: the weight you used, how it felt, and (too easy or too hard) what changes next time.
     private var moveFeedback: some View {
-        VStack(spacing: 14) {
-            Text("How did each move feel?").font(.system(size: 26, weight: .semibold))
-            Grid(alignment: .leading, horizontalSpacing: 16, verticalSpacing: 14) {
+        VStack(spacing: 12) {
+            Text("how did each move feel?").font(Theme.font(26, .light))
+            Grid(alignment: .leading, horizontalSpacing: 16, verticalSpacing: 10) {
                 GridRow {
-                    Text("Move")
-                    Text("Weight you used")
-                    Text("How it felt")
-                    Text("Next time")
+                    Caps("Move", size: 13)
+                    Caps("Weight you used", size: 13)
+                    Caps("How it felt", size: 13)
+                    Caps("Next time", size: 13)
                 }
-                .font(.system(size: 16, weight: .semibold))
-                .foregroundStyle(softText)
                 ForEach(ratedItems) { item in
                     GridRow {
-                        Text(item.exercise.name).font(.system(size: 20)).frame(width: 280, alignment: .leading)
+                        Text(item.exercise.name).font(Theme.font(20)).frame(width: 280, alignment: .leading)
                         weightPicker(item)
                         HStack(spacing: 8) {
                             ForEach(ExerciseProgress.Rating.allCases, id: \.self) { r in
@@ -727,7 +732,7 @@ struct SessionFlowView: View {
                 }
             }
             Text("Too easy or too hard? Pick what changes next time: the weight, the reps or both. Moves you don't rate stay the same. Used a different weight? Set it so your log and progression stay right.")
-                .font(.system(size: 16))
+                .font(Theme.font(16))
                 .foregroundStyle(softText)
                 .multilineTextAlignment(.center)
                 .frame(maxWidth: 900)
@@ -750,7 +755,7 @@ struct SessionFlowView: View {
             .frame(width: 190)
             .controlSize(.large)
         } else {
-            Text("Bodyweight").font(.system(size: 18)).foregroundStyle(softText).frame(width: 190, alignment: .leading)
+            Text("Bodyweight").font(Theme.font(18)).foregroundStyle(softText).frame(width: 190, alignment: .leading)
         }
     }
 
@@ -768,10 +773,10 @@ struct SessionFlowView: View {
                     }
                 }
             } else {
-                Text(MoveFeedback.label(.reps, up: up, timed: timed)).font(.system(size: 18)).frame(width: 368, alignment: .leading)
+                Text(MoveFeedback.label(.reps, up: up, timed: timed)).font(Theme.font(18)).frame(width: 368, alignment: .leading)
             }
         } else {
-            Text(feedback[id] == nil ? "" : "Same").font(.system(size: 18)).foregroundStyle(softText).frame(width: 368, alignment: .leading)
+            Text(feedback[id] == nil ? "" : "Same").font(Theme.font(18)).foregroundStyle(softText).frame(width: 368, alignment: .leading)
         }
     }
 
@@ -782,24 +787,25 @@ struct SessionFlowView: View {
         feedback[id] = MoveFeedback(exerciseID: id, rating: r, change: r == .right ? nil : (feedback[id]?.change ?? .reps))
     }
 
+    /// A plain key; the selected one is the signal key and carries a check mark, so it never relies on colour alone.
     private func choice(_ label: String, selected: Bool, action: @escaping () -> Void) -> some View {
         Button(action: action) {
-            Text(label).font(.system(size: 18, weight: .semibold)).foregroundStyle(.white).frame(width: 112, height: 40)
+            HStack(spacing: 6) {
+                if selected { Image(systemName: "checkmark").font(.system(size: 14, weight: .bold)) }
+                Text(label.lowercased()).font(Theme.font(17, .medium)).lineLimit(1).fixedSize()
+            }
         }
-        .buttonStyle(.borderedProminent)
-        .tint(selected ? .orange : .white.opacity(0.14))
+        .buttonStyle(KeyStyle(tone: selected ? .signal : .plain, radius: 10, minWidth: 104, minHeight: 40))
+        .accessibilityLabel(label)
         .accessibilityAddTraits(selected ? .isSelected : [])
     }
 
-    private func statCard(_ value: String, _ label: String) -> some View {
+    private func statCell(_ value: String, _ label: String) -> some View {
         VStack(spacing: 4) {
-            Text(value).font(.system(size: 56, weight: .bold).monospacedDigit())
-            Text(label).font(.system(size: 18)).foregroundStyle(softText)
+            Text(value).font(Theme.font(48, .light).monospacedDigit())
+            Caps(label, size: 13, color: Theme.screenSoft)
         }
         .frame(minWidth: 150)
-        .padding(.vertical, 18)
-        .padding(.horizontal, 12)
-        .background(.white.opacity(0.08), in: RoundedRectangle(cornerRadius: 14))
     }
 
     // MARK: Flow
@@ -936,7 +942,7 @@ struct SessionFlowView: View {
     }
 }
 
-/// Circular countdown with the seconds left in the centre.
+/// Circular countdown with the seconds left in the centre, drawn for a display panel.
 private struct CountdownRing: View {
     let fraction: Double
     let seconds: Int
@@ -944,16 +950,17 @@ private struct CountdownRing: View {
     let size: CGFloat
 
     var body: some View {
-        let line = size * 0.08
+        let line = size * 0.07
         ZStack {
-            Circle().stroke(Color.white.opacity(0.14), lineWidth: line)
+            Circle().stroke(Theme.screenRule, lineWidth: line)
             Circle()
                 .trim(from: 0, to: fraction)
                 .stroke(tint, style: StrokeStyle(lineWidth: line, lineCap: .round))
                 .rotationEffect(.degrees(-90))
                 .animation(.linear(duration: 0.25), value: fraction)
             Text("\(seconds)")
-                .font(.system(size: size * 0.4, weight: .bold).monospacedDigit())
+                .font(Theme.font(size * 0.4, .light).monospacedDigit())
+                .foregroundStyle(Theme.screenText)
         }
         .frame(width: size, height: size)
     }
@@ -966,8 +973,8 @@ private struct ThickProgressBar: View {
     var body: some View {
         GeometryReader { geo in
             ZStack(alignment: .leading) {
-                Capsule().fill(Color.white.opacity(0.16))
-                Capsule().fill(Color.orange).frame(width: geo.size.width * min(max(value, 0), 1))
+                Capsule().fill(Theme.hair)
+                Capsule().fill(Theme.ink).frame(width: geo.size.width * min(max(value, 0), 1))
             }
         }
         .frame(height: 8)

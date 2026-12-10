@@ -52,7 +52,8 @@ final class OverlayController: NSObject, NSWindowDelegate {
         window.title = "Kettlebell session"
         window.minSize = NSSize(width: 760, height: 520)
         window.isReleasedWhenClosed = false
-        window.backgroundColor = NSColor(white: 0.08, alpha: 1)
+        window.backgroundColor = NSColor(Theme.ground)
+        window.appearance = NSAppearance(named: .aqua)
         window.delegate = self
         window.contentView = NSHostingView(rootView: FitToWindow { content })
         window.setFrame(frame, display: true)
@@ -116,7 +117,7 @@ struct FitToWindow<Content: View>: View {
     }
 }
 
-/// Top-right button on every session screen. ⌘M (Window › Minimize) does the same.
+/// Top-right keys on every session screen. ⌘M (Window › Minimize) does the same as Minimize.
 struct MinimizeButton: View {
     let minimize: () -> Void
 
@@ -124,14 +125,13 @@ struct MinimizeButton: View {
         HStack(spacing: 10) {
             MuteButton()
             Button(action: minimize) {
-                Label("Minimize", systemImage: "arrow.down.right.and.arrow.up.left")
-                    .padding(.horizontal, 12).padding(.vertical, 7)
-                    .background(.white.opacity(0.12), in: Capsule())
+                Label("minimize", systemImage: "arrow.down.right.and.arrow.up.left")
+                    .font(Theme.font(15, .medium))
             }
-            .buttonStyle(.plain)
+            .buttonStyle(KeyStyle(tone: .plain, radius: 10, minHeight: 36))
+            .accessibilityLabel("Minimize")
             .help("Put it in the Dock. Bring it back from the Dock or the menu bar when you're ready.")
         }
-        .foregroundStyle(.white)
         .padding(20)
     }
 }
@@ -144,11 +144,10 @@ struct MuteButton: View {
             Store.current?.updateSettings { $0.voiceEnabled.toggle() }
             if on { Speech.shared.stop() }
         } label: {
-            Label(on ? "Voice on" : "Muted", systemImage: on ? "speaker.wave.2.fill" : "speaker.slash.fill")
-                .padding(.horizontal, 12).padding(.vertical, 7)
-                .background(.white.opacity(on ? 0.12 : 0.25), in: Capsule())
+            Label(on ? "voice on" : "muted", systemImage: on ? "speaker.wave.2.fill" : "speaker.slash.fill")
+                .font(Theme.font(15, .medium))
         }
-        .buttonStyle(.plain)
+        .buttonStyle(KeyStyle(tone: on ? .plain : .ink, radius: 10, minHeight: 36))
         .keyboardShortcut("m", modifiers: [.command, .shift])
         .help(on ? "Mute spoken cues" : "Turn spoken cues back on")
         .accessibilityLabel(on ? "Mute voice" : "Unmute voice")

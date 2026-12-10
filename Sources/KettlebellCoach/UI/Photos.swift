@@ -51,22 +51,20 @@ struct PhotoView: View {
         TimelineView(.periodic(from: .now, by: Self.interval)) { context in
             let showing = Int(context.date.timeIntervalSinceReferenceDate / Self.interval) % 2
             ZStack {
-                Color(white: 0.12)
+                Theme.key
                 ForEach(0..<2, id: \.self) { index in
                     AsyncImage(url: Photos.url(for: exerciseID, index: index)) { phase in
                         switch phase {
                         case .success(let image): image.resizable().scaledToFit()
-                        case .failure: Text("Photo unavailable offline").foregroundStyle(.secondary)
+                        case .failure: Text("Photo unavailable offline").font(Theme.font(15)).foregroundStyle(Theme.soft)
                         default: ProgressView()
                         }
                     }
                     .opacity(index == showing ? 1 : 0)
                 }
-                Text(showing == 0 ? "Start" : "End")
-                    .font(.title2.bold())
+                Caps(showing == 0 ? "Start" : "End", size: 14, color: Theme.screenText)
                     .padding(.horizontal, 14).padding(.vertical, 8)
-                    .background(.black.opacity(0.55), in: RoundedRectangle(cornerRadius: 10))
-                    .foregroundStyle(.white)
+                    .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(Theme.screen))
                     .padding(14)
                     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomLeading)
             }
