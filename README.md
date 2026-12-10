@@ -4,6 +4,8 @@ A macOS menu bar app that gets you off your chair and swinging a kettlebell duri
 
 On the schedule you set (every hour from 9 to 5 on weekdays by default, or any interval or exact times you like), it reminds you to do a short kettlebell session: 2 to 5 minutes of kettlebell strength work, upper-back and neck mobility, leg mobility, or technique practice. By default a notification comes first and the session window opens if you don't respond within a few minutes; you can choose notification only, or the window right away. The session window is an ordinary Mac window that never steals focus on its own, and its screens scale to fit any display. You can start a session, snooze it, minimize it to the Dock or skip it with a reason, and pause reminders for an hour, the rest of the day or until you turn them back on. Reminders wait while your microphone or camera is in use and go out after the call.
 
+**Website:** https://petermiles.github.io/kettlebuddy/
+
 **Watch the 53-second tour:** [media/kettlebell-buddy.mp4](media/kettlebell-buddy.mp4)
 
 ## Screenshots
