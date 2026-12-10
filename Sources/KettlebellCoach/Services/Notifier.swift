@@ -18,15 +18,47 @@ final class Notifier: NSObject, UNUserNotificationCenterDelegate {
     /// open the session window instead.
     var usable: Bool { available && allowed }
 
-    func setUp() {
+    /// Registers the notification buttons and click handling. Asks nothing.
+    func configure() {
         guard available else { return }
         let center = UNUserNotificationCenter.current()
         center.delegate = self
         let start = UNNotificationAction(identifier: "start", title: "Start now", options: [.foreground])
         let snooze = UNNotificationAction(identifier: "snooze", title: "Snooze \(Scheduler.snoozeMinutes) min")
         center.setNotificationCategories([UNNotificationCategory(identifier: "session", actions: [start, snooze], intentIdentifiers: [])])
-        center.requestAuthorization(options: [.alert, .sound]) { [weak self] granted, _ in
-            DispatchQueue.main.async { self?.allowed = granted }
+    }
+
+    /// Launch: set up, then ask for permission (a no-op once you've answered). On a new install the first-run setup
+    /// asks instead, with `askNow: false` here.
+    func setUp(askNow: Bool = true) {
+        configure()
+        if askNow { requestPermission() } else { refresh() }
+    }
+
+    /// Shows the system permission prompt if you haven't answered it yet; `done` gets the current answer.
+    func requestPermission(_ done: ((Bool) -> Void)? = nil) {
+        guard available else { done?(false); return }
+        UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound]) { [weak self] granted, _ in
+            DispatchQueue.main.async {
+                self?.allowed = granted
+                done?(granted)
+            }
+        }
+    }
+
+    /// Notifications can be asked for in this build (a bare debug build has no bundle).
+    var canAsk: Bool { available }
+
+    /// Your current answer without asking: nil = not asked yet.
+    func answer(_ done: @escaping (Bool?) -> Void) {
+        guard available else { return done(nil) }
+        UNUserNotificationCenter.current().getNotificationSettings { s in
+            let answer: Bool? = switch s.authorizationStatus {
+            case .authorized, .provisional: true
+            case .denied: false
+            default: nil
+            }
+            DispatchQueue.main.async { done(answer) }
         }
     }
 

@@ -61,6 +61,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         scheduler.present = { [weak self] slot, byYou in self?.present(slot, activate: byYou) }
         overlay.onMinimizedChange = { [weak self] minimized in self?.scheduler.minimized = minimized }
         scheduler.closeMinimized = { [weak self] in self?.closeOpenOverlay() }
+        // Debug: `--onboarding [--step N]` shows the first-run setup as a dry run: no scheduler, nothing saved, no
+        // notification request (what a real run would do is printed instead). Step 5 can still open the trial session.
+        if let step = Self.onboardingDebugStep {
+            showOnboarding(dryRun: true, step: step)
+            return
+        }
         if CommandLine.arguments.contains("--menu") {
             // Debug: the menu bar popover's content in a plain window.
             let w = NSWindow(contentRect: NSRect(x: 80, y: 80, width: 400, height: 600), styleMask: [.titled], backing: .buffered, defer: false)
@@ -116,12 +122,54 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
             }
             return
         }
-        scheduler.start()
+        // A new install is set up first (notifications, bells, hours); the scheduler starts when that window closes.
+        if store.onboardingDone { startScheduler() } else { showOnboarding(dryRun: false, step: 1) }
         Updater.shared.busy = { [weak self] in self?.overlay.isOpen ?? false }
         Updater.shared.onUpdated = { Notifier.shared.post("Kettlebell Buddy updated to \($0)", "It installed itself; nothing to do.") }
         Updater.shared.start()
-        // New install: start on Plan & settings so you can say which kettlebells you have.
-        if store.isFirstRun { self.showDashboard(tab: .settings) }
+    }
+
+    private var onboarding: OnboardingController?
+    private var schedulerStarted = false
+
+    /// `--onboarding` (with `--step N`, default 1).
+    private static var onboardingDebugStep: Int? {
+        let args = CommandLine.arguments
+        guard args.contains("--onboarding") else { return nil }
+        guard let i = args.firstIndex(of: "--step"), i + 1 < args.count, let n = Int(args[i + 1]) else { return 1 }
+        return n
+    }
+
+    /// Starts the reminders once. Launches after the first-run setup ask for notification permission as before
+    /// (a no-op once answered); the first run already asked, or the person skipped it.
+    private func startScheduler() {
+        guard !schedulerStarted else { return }
+        schedulerStarted = true
+        scheduler.start(askForNotifications: !firstRunSetUp)
+    }
+
+    private var firstRunSetUp = false
+
+    private func showOnboarding(dryRun: Bool, step: Int) {
+        firstRunSetUp = !dryRun
+        let controller = OnboardingController(store: store, dryRun: dryRun, step: step, trySession: { [weak self] in self?.startTrial() }) { [weak self] in
+            self?.onboarding = nil
+            if !dryRun { self?.startScheduler() }
+        }
+        onboarding = controller
+        controller.show()
+    }
+
+    /// The setup's "try a 1-minute session now": one real move (chin tuck) in the ordinary session window. It's
+    /// outside the schedule and not logged: no record, no streak, no progression.
+    private func startTrial() {
+        closeOpenOverlay()
+        let session = Session(id: "TRY", title: "Your first minute: neck reset", kind: .mobility, items: [Program.mobility(Library.chinTuck)])
+        scheduler.presentedSlot = -1
+        overlay.show(slot: .now(session), notes: [], snoozesLeft: 0) { [weak self] _ in
+            self?.overlay.close()
+            self?.scheduler.dismissed()
+        }
     }
 
     /// The first session of a training day starts with the check-in, then shows the session re-planned from it.
@@ -165,6 +213,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
     private var dashboard: NSWindow?
 
     func openDashboard() {
+        if let onboarding, onboarding.isOpen { return onboarding.show() }
         showDashboard()
     }
 

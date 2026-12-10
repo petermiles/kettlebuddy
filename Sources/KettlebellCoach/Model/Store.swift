@@ -41,6 +41,8 @@ private struct StoreFile: Codable {
     var progressHistory: [ProgressEntry]?
     var customWorkouts: [CustomWorkout]?
     var reminders: [String: ReminderState]?
+    /// The first-run setup has been shown to the end. Missing in logs from before it existed: those installs are set up.
+    var onboardingDone: Bool?
 }
 
 /// What has happened with one scheduled reminder today, so a restart never repeats it.
@@ -72,8 +74,10 @@ final class Store {
     private(set) var customWorkouts: [CustomWorkout]
     /// Today's reminders, keyed "yyyy-MM-dd#slot".
     private(set) var reminders: [String: ReminderState]
-    /// No log existed when the app started (a new install): the dashboard opens on settings to pick your bells.
-    private(set) var isFirstRun = false
+    /// The first-run setup (UI/Onboarding.swift) has been finished. False on a new install until its last step.
+    private(set) var onboardingDone = true
+    /// Debug `--onboarding` runs change nothing on disk.
+    static let readOnly = CommandLine.arguments.contains("--onboarding")
 
     init() {
         let data = try? Data(contentsOf: Self.file)
@@ -86,13 +90,14 @@ final class Store {
             progressHistory = saved.progressHistory ?? []
             customWorkouts = saved.customWorkouts ?? []
             reminders = saved.reminders ?? [:]
+            onboardingDone = saved.onboardingDone ?? true
         } else {
             // A log that exists but can't be read is kept aside rather than overwritten.
             if data != nil {
                 let backup = Self.directory.appendingPathComponent("log-unreadable-\(Int(Date().timeIntervalSince1970)).json")
                 try? FileManager.default.copyItem(at: Self.file, to: backup)
             }
-            isFirstRun = data == nil
+            onboardingDone = data != nil
             startDate = Date()
             records = []
             progress = [:]
@@ -106,6 +111,12 @@ final class Store {
         Program.settings = settings
         Store.current = self
         HealthExport.sync(records)
+    }
+
+    func completeOnboarding() {
+        guard !onboardingDone else { return }
+        onboardingDone = true
+        save()
     }
 
     func updateSettings(_ change: (inout Settings) -> Void) {
@@ -324,11 +335,13 @@ final class Store {
     }()
 
     private func save() {
+        guard !Self.readOnly else { return }
         do {
             try FileManager.default.createDirectory(at: Self.directory, withIntermediateDirectories: true)
             let data = try Self.encoder.encode(StoreFile(
                 startDate: startDate, records: records, progress: progress, checkIns: checkIns,
-                settings: settings, progressHistory: progressHistory, customWorkouts: customWorkouts, reminders: reminders
+                settings: settings, progressHistory: progressHistory, customWorkouts: customWorkouts, reminders: reminders,
+                onboardingDone: onboardingDone
             ))
             try data.write(to: Self.file, options: .atomic)
         } catch {

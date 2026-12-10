@@ -31,10 +31,11 @@ final class Scheduler {
         self.store = store
     }
 
-    func start() {
+    /// `askForNotifications: false` on a new install, where the first-run setup asks for permission itself.
+    func start(askForNotifications: Bool = true) {
         Notifier.shared.onStart = { [weak self] index in self?.startFromNotification(index) }
         Notifier.shared.onSnooze = { [weak self] index in self?.snoozeFromNotification(index) }
-        Notifier.shared.setUp()
+        Notifier.shared.setUp(askNow: askForNotifications)
         timer = Timer.scheduledTimer(withTimeInterval: 15, repeats: true) { [weak self] _ in self?.tick() }
         tick()
     }
