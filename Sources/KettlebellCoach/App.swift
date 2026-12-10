@@ -31,6 +31,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
             }
             exit(0)
         }
+        // Debug: `--update` checks GitHub and installs a newer release over this copy (even a make-install one), then quits.
+        if args.contains("--update") {
+            Task { @MainActor in
+                do { print(try await Updater.shared.updateOnce().map { "Installed \($0)" } ?? "Up to date (\(Updater.shared.current))") }
+                catch { print("Update failed: \(error.localizedDescription)") }
+                exit(0)
+            }
+            return
+        }
         // One copy only: launchd starts the app at login, and opening it from Finder or the Dock can start a
         // second process. A second copy asks the first to show its dashboard, then quits (no double prompts).
         let showDashboard = Notification.Name("com.petekincaid.kettlebellcoach.showDashboard")
@@ -108,6 +117,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
             return
         }
         scheduler.start()
+        Updater.shared.busy = { [weak self] in self?.overlay.isOpen ?? false }
+        Updater.shared.onUpdated = { Notifier.shared.post("Kettlebell Buddy updated to \($0)", "It installed itself; nothing to do.") }
+        Updater.shared.start()
         // New install: start on Plan & settings so you can say which kettlebells you have.
         if store.isFirstRun { self.showDashboard(tab: .settings) }
     }
@@ -191,6 +203,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
 
         let appMenu = NSMenu(title: "Kettlebell Buddy")
         appMenu.addItem(menuItem("About Kettlebell Buddy", #selector(NSApplication.orderFrontStandardAboutPanel(_:)), target: NSApp))
+        appMenu.addItem(menuItem("Check for Updates…", #selector(checkForUpdates), target: self))
         appMenu.addItem(.separator())
         appMenu.addItem(menuItem("Settings…", #selector(openSettings), key: ",", target: self))
         appMenu.addItem(.separator())
@@ -246,6 +259,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
     @objc private func openDashboardFromMenu() { showDashboard() }
     @objc private func startNextSession() { scheduler.startNow() }
     @objc private func checkInFromMenu() { updateCheckIn() }
+    @MainActor @objc private func checkForUpdates() { Updater.shared.checkNow() }
 
     func validateMenuItem(_ item: NSMenuItem) -> Bool {
         switch item.action {

@@ -56,6 +56,15 @@ final class Notifier: NSObject, UNUserNotificationCenterDelegate {
         UNUserNotificationCenter.current().removeDeliveredNotifications(withIdentifiers: [Self.id(index, day)])
     }
 
+    /// A one-off message, such as "updated to 1.4.0". Dropped when notifications are off.
+    func post(_ title: String, _ body: String) {
+        guard available else { return }
+        let content = UNMutableNotificationContent()
+        content.title = title
+        content.body = body
+        UNUserNotificationCenter.current().add(UNNotificationRequest(identifier: UUID().uuidString, content: content, trigger: nil))
+    }
+
     private static func id(_ index: Int, _ day: String) -> String { "session-\(day)-\(index)" }
 
     func userNotificationCenter(_ center: UNUserNotificationCenter, willPresent notification: UNNotification,

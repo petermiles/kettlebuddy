@@ -7,6 +7,8 @@ import SwiftUI
 final class OverlayController: NSObject, NSWindowDelegate {
     private var window: NSWindow?
     private(set) var minimized = false
+    /// A session or check-in is open (or minimized in the Dock).
+    var isOpen: Bool { window != nil }
     /// Called when the window is minimized (true) or brought back (false).
     var onMinimizedChange: ((Bool) -> Void)?
 

@@ -40,6 +40,8 @@ Or in Terminal: `xattr -dr com.apple.quarantine "/Applications/Kettlebell Buddy.
 
 After the first launch it adds itself to your login items, so it starts whenever you log in.
 
+**Updates install themselves.** A few hours after a new release (and at every launch), the app downloads it, swaps it in once no session is open and restarts; a notification says which version you now have. Kettlebell Buddy › Check for Updates… does it right away. Copies from 1.3.0 and earlier don't have this yet: download the next release once by hand.
+
 ## Build from source
 
 Needs macOS 14 or later and a Swift 6 toolchain (Xcode or just the Command Line Tools: `xcode-select --install`).
@@ -53,6 +55,8 @@ make install
 This builds a release app into `~/Applications/KettlebellBuddy.app` and adds a LaunchAgent so it starts at login. Look for the kettlebell in the menu bar.
 
 `make uninstall` removes the app and the LaunchAgent. Your log stays in `~/Library/Application Support/KettlebellCoach/`.
+
+A `make install` copy doesn't update itself; pull and run `make install` again. To publish a release: `make release VERSION=1.4.0` (needs `gh`). It builds the universal disk image and creates GitHub release v1.4.0 with it; downloaded copies pick it up on their own.
 
 ## Tips
 

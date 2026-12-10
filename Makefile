@@ -8,7 +8,7 @@ AGENT    := $(HOME)/Library/LaunchAgents/$(LABEL).plist
 DEST     := $(HOME)/Applications/$(NAME).app
 UID      := $(shell id -u)
 
-.PHONY: build app install uninstall run session dmg
+.PHONY: build app install uninstall run session dmg release
 
 # `make dmg ARCHFLAGS="--arch arm64 --arch x86_64" VERSION=1.2.0` builds a universal download.
 ARCHFLAGS ?=
@@ -34,6 +34,13 @@ dmg: app
 	cp -R $(BUNDLE) "build/dmg/Kettlebell Buddy.app"
 	ln -s /Applications build/dmg/Applications
 	hdiutil create -volname "Kettlebell Buddy" -srcfolder build/dmg -ov -format UDZO build/$(NAME)-$(VERSION).dmg
+
+# `make release VERSION=1.4.0` builds the universal disk image and publishes it as GitHub release v1.4.0.
+# Downloaded copies install it on their own within a few hours (Services/Updater.swift looks for this dmg name).
+release:
+	@test "$(VERSION)" != "1.0" || { echo "Set VERSION, e.g. make release VERSION=1.4.0"; exit 1; }
+	$(MAKE) dmg ARCHFLAGS="--arch arm64 --arch x86_64" VERSION=$(VERSION)
+	gh release create v$(VERSION) build/$(NAME)-$(VERSION).dmg --title "Kettlebell Buddy $(VERSION)" --generate-notes
 
 install: app
 	-launchctl bootout gui/$(UID)/$(LABEL) 2>/dev/null
