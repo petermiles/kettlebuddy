@@ -32,6 +32,20 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
             }
             exit(0)
         }
+        // Tooling: `--export-web <data folder> <golden.json>` writes the web app's library and mannequin motion, plus
+        // the parity fixtures `bun run parity` checks the web port against, then quits.
+        if let i = args.firstIndex(of: "--export-web"), i + 2 < args.count {
+            do { try WebExport.run(to: URL(fileURLWithPath: args[i + 1]), golden: URL(fileURLWithPath: args[i + 2])) } catch { print("Export failed: \(error)") }
+            exit(0)
+        }
+        // Tooling: `--import-log <file>` merges another log.json (e.g. exported from the web app) into this log, then quits.
+        if let i = args.firstIndex(of: "--import-log"), i + 1 < args.count {
+            do {
+                let s = try store.importLog(from: URL(fileURLWithPath: args[i + 1]))
+                print("Merged \(s.sessions) sessions, \(s.checkIns) check-ins, \(s.workouts) workouts")
+            } catch { print("Import failed: \(error)") }
+            exit(0)
+        }
         // Debug: `--update` checks GitHub and installs a newer release over this copy (even a make-install one), then quits.
         if args.contains("--update") {
             Task { @MainActor in
@@ -265,6 +279,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         sessionMenu.addItem(menuItem("Open Dashboard", #selector(openDashboardFromMenu), key: "1", target: self))
         sessionMenu.addItem(menuItem("Start Next Session", #selector(startNextSession), key: "n", target: self))
         sessionMenu.addItem(menuItem("Check In…", #selector(checkInFromMenu), target: self))
+        sessionMenu.addItem(menuItem("Import Log…", #selector(importLog), target: self))
 
         // Nil targets go to whichever window or text field is focused, like any Mac app.
         let editMenu = NSMenu(title: "Edit")
@@ -309,6 +324,29 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
     @objc private func openDashboardFromMenu() { showDashboard() }
     @objc private func startNextSession() { scheduler.startNow() }
     @objc private func checkInFromMenu() { updateCheckIn() }
+
+    /// Merges a log.json from the web app on a phone (or another Mac) into this one.
+    @objc private func importLog() {
+        let panel = NSOpenPanel()
+        panel.title = "Import a Kettlebell Buddy log"
+        panel.message = "Pick the log.json you exported from Kettlebell Buddy on your phone. Its sessions, check-ins and progression are merged into this Mac's log."
+        panel.allowedContentTypes = [.json]
+        NSApp.activate(ignoringOtherApps: true)
+        guard panel.runModal() == .OK, let url = panel.url else { return }
+        let alert = NSAlert()
+        do {
+            let s = try store.importLog(from: url)
+            alert.messageText = "Log merged"
+            alert.informativeText = "Added \(s.sessions) session\(s.sessions == 1 ? "" : "s"), \(s.checkIns) check-in\(s.checkIns == 1 ? "" : "s")"
+                + (s.workouts > 0 ? " and \(s.workouts) workout\(s.workouts == 1 ? "" : "s")." : ".")
+        } catch {
+            alert.alertStyle = .warning
+            alert.messageText = "That file couldn't be merged"
+            alert.informativeText = "It isn't a Kettlebell Buddy log.json, or it's damaged. (\(error.localizedDescription))"
+        }
+        alert.runModal()
+    }
+
     @MainActor @objc private func checkForUpdates() { Updater.shared.checkNow() }
 
     func validateMenuItem(_ item: NSMenuItem) -> Bool {

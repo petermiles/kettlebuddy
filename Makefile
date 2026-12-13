@@ -8,7 +8,7 @@ AGENT    := $(HOME)/Library/LaunchAgents/$(LABEL).plist
 DEST     := $(HOME)/Applications/$(NAME).app
 UID      := $(shell id -u)
 
-.PHONY: build app install uninstall run session dmg release
+.PHONY: build app install uninstall run session dmg release web
 
 # `make dmg UNIVERSAL=1 VERSION=1.2.0` builds a universal download: one release build per architecture, joined with
 # lipo (`swift build --arch a --arch b` needs Xcode's xcbuild; this works with just the Command Line Tools).
@@ -70,3 +70,8 @@ uninstall:
 # Try a session without waiting for the schedule: make session S=SA  (add ARGS=--swings for week-3+ versions)
 session: build
 	.build/release/$(APP) --session $(or $(S),SA) $(ARGS)
+
+# The web app (web/, served by GitHub Pages from docs/app): re-export the library and mannequin motion from the Swift
+# sources, check the web port plans exactly like the Swift program, then build into docs/app. Needs bun.
+web:
+	cd web && bun install --frozen-lockfile && bun run export && bun run parity && bun run build

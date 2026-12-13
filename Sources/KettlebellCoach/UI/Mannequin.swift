@@ -363,6 +363,27 @@ final class MannequinRig {
     }
 }
 
+extension MannequinRig {
+    /// Every node `apply` moves, by name, for `--export-web` (Tools/WebExport.swift): the web app draws the same
+    /// shapes and moves them with transforms baked here.
+    var exportBones: [(name: String, node: SCNNode)] {
+        var bones: [(String, SCNNode)] = [("pelvis", pelvis), ("spineLower", spineLower), ("spineUpper", spineUpper), ("neck", neck), ("head", head)]
+        for (i, side) in ["L", "R"].enumerated() {
+            bones += [("hip" + side, hip[i]), ("knee" + side, knee[i]), ("ankle" + side, ankle[i]),
+                      ("shoulder" + side, shoulder[i]), ("armTwist" + side, armTwist[i]), ("elbow" + side, elbow[i]), ("hand" + side, hand[i])]
+        }
+        bones.append(("bell", bell))
+        return bones
+    }
+
+    var bellVisible: Bool { !bell.isHidden }
+
+    /// Body parts each material glows for (a material shared by several shapes lists them once).
+    func parts(of material: SCNMaterial) -> [BodyPart] {
+        bodyParts.filter { $0.value.contains { $0 === material } }.map(\.key).sorted { $0.rawValue < $1.rawValue }
+    }
+}
+
 /// Drives the rig every frame from an exercise's motion loop.
 final class MannequinController: NSObject, SCNSceneRendererDelegate {
     /// The 3D view's backdrop: a shade under the studio-grey ground so the view reads as a window on it.

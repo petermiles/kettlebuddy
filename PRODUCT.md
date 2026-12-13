@@ -33,6 +33,7 @@ A coach that lives on the Mac you already sit at: it interrupts at the right mom
 - Check-in tailoring: lighter weights, swapped moves or mobility only; one-sided moves run on the good side when one side is moderate or worse; stretches add a set on a mildly sore side.
 - Updates install themselves from GitHub releases (from 1.4.0); `make release VERSION=x.y.z` publishes.
 - Not signed with an Apple Developer ID: first launch needs System Settings › Privacy & Security › Open Anyway.
+- Web app for phones (2026-12-13): https://petermiles.github.io/kettlebuddy/app/, built from `web/` into `docs/app/`. Same program and screens minus reminders; data in the browser's local storage in the Mac's log.json format, merged both ways by import/export (the Mac copies its log to iCloud Drive › Kettlebell Buddy, and Session › Import Log… merges a phone export).
 - macOS 14 or later, Apple silicon and Intel. Data stays local (`~/Library/Application Support/KettlebellCoach/`), plus finished sessions written to the user's own iCloud Drive for an optional Apple Health shortcut; the only network call is the GitHub update check.
 - Terminology: "sessions" (never "snacks"), "check-in", "Plan & settings".
 - App redesign scope (Pete, 2026-12-10): new visual look only (color, type, components, body map, coach screen); screens and flows stay.

@@ -54,6 +54,17 @@ After the first launch it adds itself to your login items, so it starts whenever
 
 **Updates install themselves.** A few hours after a new release (and at every launch), the app downloads it, swaps it in once no session is open and restarts; a notification says which version you now have. Kettlebell Buddy › Check for Updates… does it right away. Copies from 1.3.0 and earlier don't have this yet: download the next release once by hand.
 
+## On your phone
+
+**Web app:** https://petermiles.github.io/kettlebuddy/app/
+
+The same program in your phone's browser: today's sessions, the morning check-in and body map, guided sets with the 3D figure, photos, video, spoken cues and timers, the "how did it feel" ratings and progression, history, progress, the exercise library and the workout builder. It has no reminders; open it when you have a few minutes.
+
+- **Install it:** on iPhone, open the link in Safari, tap Share › Add to Home Screen, and set it up from the home screen icon (that copy keeps its own data, separate from Safari). On Android, Chrome › ⋮ › Install app. It works offline after the first visit.
+- **Your data stays on the phone** (the browser's local storage), in the same `log.json` format the Mac app uses.
+- **Bring your Mac's history over:** the Mac app keeps a copy of its log in iCloud Drive › Kettlebell Buddy › log.json. In the web app, Plan › your data › import log.json, and pick it. Sessions, check-ins and progression from both are kept; the phone takes the Mac's schedule and bells so both plan the same sessions.
+- **And back:** Plan › your data › export log.json on the phone, then Session › Import Log… in the Mac app merges it in.
+
 ## Build from source
 
 Needs macOS 14 or later and a Swift 6 toolchain (Xcode or just the Command Line Tools: `xcode-select --install`).
@@ -86,6 +97,8 @@ swift build
 ```
 
 The 3D figure is built from SceneKit primitives in `UI/Mannequin.swift`. Moves are keyframed in `Model/Exercises.swift` and `Model/Moves+*.swift`: hands, feet and pelvis are placed as points in space and inverse kinematics bends the arms and legs to reach them. `--render` writes a contact sheet per move (each keyframe and halfway between keyframes, from three angles) and reports any target a limb can't reach.
+
+The web app lives in `web/` (Preact, TypeScript, three.js) and builds into `docs/app/`, which GitHub Pages serves. `make web` (needs [bun](https://bun.sh)) re-exports the moves, body maps and the mannequin's motion from the Swift sources (`--export-web`, so the Swift code stays the one place they're defined; the 3D figure's frames are baked with the app's own inverse kinematics), checks that the TypeScript port of the program plans exactly the sessions the Swift program does (`bun run parity`), then builds. `cd web && bun run dev` serves it locally. `--import-log <file>` merges a log.json into this Mac's log from the command line.
 
 ## Disclaimer
 

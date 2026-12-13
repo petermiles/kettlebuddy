@@ -1,0 +1,22 @@
+{
+  "name": "kettlebell-buddy-web",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc --noEmit && vite build",
+    "check": "tsc --noEmit",
+    "parity": "bun scripts/parity.ts",
+    "export": "cd .. && swift build && .build/debug/KettlebellCoach --export-web web/public/data web/scripts/golden.json"
+  },
+  "dependencies": {
+    "preact": "^10.29.8",
+    "three": "^0.187.0"
+  },
+  "devDependencies": {
+    "@types/bun": "^1.4.5",
+    "@types/three": "^0.187.0",
+    "typescript": "^7.0.2",
+    "vite": "^8.4.2"
+  }
+}

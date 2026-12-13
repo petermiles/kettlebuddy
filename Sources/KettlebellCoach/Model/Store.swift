@@ -344,9 +344,104 @@ final class Store {
                 onboardingDone: onboardingDone
             ))
             try data.write(to: Self.file, options: .atomic)
+            Self.mirror(data)
         } catch {
             NSLog("KettlebellCoach: failed to save log: \(error)")
         }
+    }
+
+    /// A copy of the log in iCloud Drive/Kettlebell Buddy/log.json, so the web app on a phone can import it from Files.
+    private static func mirror(_ data: Data) {
+        let folder = HealthExport.folder.deletingLastPathComponent()
+        // No iCloud Drive on this Mac: nothing to copy to.
+        guard FileManager.default.fileExists(atPath: folder.deletingLastPathComponent().path) else { return }
+        try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        try? data.write(to: folder.appendingPathComponent("log.json"), options: .atomic)
+    }
+
+    struct MergeSummary { var sessions = 0, checkIns = 0, workouts = 0 }
+
+    /// Merges another log.json into this one, typically the web app's from a phone (web/src/model/merge.ts merges the
+    /// same way there). This log stays the base: its records keep their slots and its settings stay. The other log's
+    /// weights move to the nearest of your bells, a session done in both becomes an extra session that day, a finished
+    /// session replaces a skipped or missed one, the later check-in of a day wins, and each move's progression comes
+    /// from whichever log changed it last.
+    func importLog(from url: URL) throws -> MergeSummary {
+        let other = try Self.decoder.decode(StoreFile.self, from: Data(contentsOf: url))
+        var summary = MergeSummary()
+        let theirs = other.settings?.equipment ?? Equipment()
+        let ours = settings.equipment
+        func remap(_ i: Int) -> Int {
+            theirs == ours ? i : Kettlebell.index(nearestPounds: Kettlebell.pounds(i, in: theirs), in: ours)
+        }
+        func rank(_ s: SessionRecord.Status) -> Int { s == .done ? 2 : s == .skipped ? 1 : 0 }
+        func nextExtra(_ day: String) -> Int {
+            max(Self.extraSlotBase - 1, records.filter { $0.day == day }.map(\.slot).max() ?? 0) + 1
+        }
+
+        for r in other.records.sorted(by: { $0.at < $1.at }) {
+            if records.contains(where: { $0.day == r.day && $0.at == r.at && $0.sessionID == r.sessionID && $0.status == r.status }) { continue }
+            if r.slot >= Self.extraSlotBase {
+                records.append(r.moved(to: nextExtra(r.day)))
+                summary.sessions += 1
+            } else if let i = records.firstIndex(where: { $0.day == r.day && $0.slot == r.slot }) {
+                if records[i].status == .done && r.status == .done {
+                    records.append(r.moved(to: nextExtra(r.day)))
+                    summary.sessions += 1
+                } else if rank(r.status) > rank(records[i].status) {
+                    records[i] = r
+                    summary.sessions += 1
+                }
+            } else {
+                records.append(r)
+                summary.sessions += 1
+            }
+        }
+        records.sort { $0.at < $1.at }
+
+        for c in other.checkIns ?? [] {
+            if let i = checkIns.firstIndex(where: { $0.day == c.day }) {
+                guard c.at > checkIns[i].at else { continue }
+                checkIns[i] = c
+            } else {
+                checkIns.append(c)
+            }
+            summary.checkIns += 1
+        }
+        checkIns.sort { $0.day < $1.day }
+
+        let theirHistory = (other.progressHistory ?? []).map { var e = $0; e.weightIndex = remap(e.weightIndex); return e }
+        func lastChange(_ list: [ProgressEntry], _ id: String) -> Date { list.filter { $0.exerciseID == id }.map(\.date).max() ?? .distantPast }
+        for (id, p) in other.progress where progress[id] == nil || lastChange(theirHistory, id) > lastChange(progressHistory, id) {
+            var mine = p
+            mine.weightIndex = remap(p.weightIndex)
+            progress[id] = mine
+        }
+        for e in theirHistory where !progressHistory.contains(where: {
+            $0.date == e.date && $0.exerciseID == e.exerciseID && $0.weightIndex == e.weightIndex && $0.reps == e.reps
+        }) {
+            progressHistory.append(e)
+        }
+        progressHistory.sort { $0.date < $1.date }
+
+        for w in other.customWorkouts ?? [] where !customWorkouts.contains(where: { $0.id == w.id }) {
+            var copy = w
+            for i in copy.items.indices { copy.items[i].weightIndex = copy.items[i].weightIndex.map(remap) }
+            customWorkouts.append(copy)
+            summary.workouts += 1
+        }
+
+        startDate = min(startDate, other.startDate)
+        save()
+        HealthExport.sync(records)
+        return summary
+    }
+}
+
+private extension SessionRecord {
+    func moved(to slot: Int) -> SessionRecord {
+        SessionRecord(day: day, slot: slot, sessionID: sessionID, title: title, kind: kind, status: status, reason: reason,
+                      rating: rating, feedback: feedback, swingReps: swingReps, minutes: minutes, items: items, at: at)
     }
 }
 
